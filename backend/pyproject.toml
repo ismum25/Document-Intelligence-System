@@ -38,7 +38,7 @@ dependencies = [
     "dateparser>=1.2,<2",
     "rapidfuzz>=3.13,<4",
     # LLM and search
-    "google-genai>=1.30,<3",
+    "google-genai>=1.30,<4",
     "openai>=1.100,<3",
     "fastembed>=0.7,<1",
     # other
