@@ -1,0 +1,55 @@
+# Lean local stack (`make up` = docker-compose.yml + this file), sized for ~2 GB of free RAM:
+# one `worker` consuming every queue at concurrency 1, Tesseract OCR, console logs that are
+# also written to ./logs/docintel.log.
+
+services:
+  caddy:
+    environment:
+      ENV: development  # no HSTS on localhost
+    # Loopback only: the dev stack isn't reachable from the LAN.
+    ports: !override
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+    mem_limit: 128m  # peaked at 57 MiB with 64m during multipart uploads
+
+  api:
+    environment:
+      ENV: development
+      LOG_FORMAT: console
+      LOG_FILE: /app/logs/docintel.log
+      OCR_ENGINE: tesseract
+    volumes:
+      - ./logs:/app/logs
+    mem_limit: 384m
+
+  # One worker for every queue, one task at a time (the production pools are split by queue).
+  worker:
+    extends: {file: docker-compose.yml, service: worker-io}
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "cpu,io,default",
+              "-n", "dev@%h", "--concurrency=1", "--max-tasks-per-child=50"]
+    environment:
+      ENV: development
+      LOG_FORMAT: console
+      LOG_FILE: /app/logs/docintel-worker.log
+      OCR_ENGINE: tesseract
+      WORKER_NAME: dev
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    mem_limit: 768m
+
+  # The production pools stay defined but only start with `--profile prod`.
+  worker-cpu: {profiles: [prod]}
+  worker-io: {profiles: [prod]}
+  worker-default: {profiles: [prod]}
+  beat: {profiles: [prod]}  # in dev: `make purge`
+
+  postgres:
+    mem_limit: 384m
+
+  redis:
+    environment:
+      REDIS_MAXMEMORY: 64mb
+    mem_limit: 96m
