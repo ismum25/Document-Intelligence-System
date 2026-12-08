@@ -1,0 +1,29 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# local data and logs
+logs/
+eval/dataset/real/
+
+# python
+.venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+backend/openapi.json
+
+# node
+node_modules/
+frontend/.next/
+frontend/test-results/
+frontend/playwright-report/
+
+# editors / OS
+.idea/
+.vscode/
+.DS_Store
