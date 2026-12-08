@@ -1,0 +1,306 @@
+# Production layout. Dev: `make up` (adds docker-compose.dev.yml: one lean worker, console logs).
+#
+# Network zones
+#   public  : Caddy's published ports only
+#   edge    : Caddy -> web/api (internal: no internet)
+#   backend : api, workers, postgres, redis (internal: no internet)
+#   egress  : worker-io only, for Gemini and OpenRouter
+# Only Caddy publishes ports. Postgres, Redis and Flower are never exposed to the host
+# (Flower: 127.0.0.1 only, profile `debug`). The Docker socket is never mounted.
+# Each service gets only the secrets it needs (explicit `environment:`, no shared env_file).
+
+name: docintel
+
+x-app-hardening: &app-hardening
+  user: "10001:10001"
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  init: true
+  restart: unless-stopped
+
+x-backend-image: &backend-image
+  image: docintel-backend:local
+  build:
+    context: ./backend
+    target: runtime
+    args:
+      WITH_PADDLE: ${WITH_PADDLE:-0}
+
+x-app-env: &app-env
+  ENV: ${ENV:-production}
+  PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN in .env}
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+  REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
+  SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  LOG_FORMAT: ${LOG_FORMAT:-json}
+  MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-500}
+  MAX_FILES_PER_BATCH: ${MAX_FILES_PER_BATCH:-50}
+  MAX_PAGES: ${MAX_PAGES:-2000}
+  MAX_QUEUE_DEPTH: ${MAX_QUEUE_DEPTH:-500}
+  RETENTION_DAYS: ${RETENTION_DAYS:-90}
+  # paddle needs an image built with WITH_PADDLE=1 (see backend/Dockerfile)
+  OCR_ENGINE: ${OCR_ENGINE:-tesseract}
+  LLM_PROVIDERS: ${LLM_PROVIDERS:-["gemini","openrouter"]}
+  REVIEW_FALLBACK_RESULTS: ${REVIEW_FALLBACK_RESULTS:-true}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+  GEMINI_SMALL_MODEL: ${GEMINI_SMALL_MODEL:-gemini-3.5-flash-lite}
+  OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openai/gpt-4o-mini}
+  LLM_DAILY_BUDGET_USD: ${LLM_DAILY_BUDGET_USD:-5}
+  LLM_PRICE_TABLE: ${LLM_PRICE_TABLE:-[]}
+
+x-worker: &worker
+  <<: [*backend-image, *app-hardening]
+  volumes: [files:/data/files]
+  networks: [backend]
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+  stop_grace_period: 60s
+  healthcheck:
+    test: ["CMD-SHELL", "celery -A app.workers.celery_app inspect ping -d \"$$WORKER_NAME@$$HOSTNAME\" -t 10"]
+    interval: 60s
+    timeout: 20s
+    retries: 3
+    start_period: 60s
+
+services:
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ENV: ${ENV:-production}
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+      CADDY_TLS: ${CADDY_TLS:-internal}
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 1.0
+    pids_limit: 128
+    networks:
+      public: {}
+      edge:
+        ipv4_address: 172.29.211.10
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  api:
+    <<: [*backend-image, *app-hardening]
+    command:
+      - uvicorn
+      - app.main:create_app
+      - --factory
+      - --host=0.0.0.0
+      - --port=8000
+      - --no-server-header
+      - --no-access-log
+      - --timeout-graceful-shutdown=10
+    environment:
+      <<: *app-env
+      # Proxy headers are trusted from Caddy's fixed address only (real client IPs for limits).
+      FORWARDED_ALLOW_IPS: 172.29.211.10
+      # host:port of clamd when the `scan` profile runs (e.g. clamav:3310); empty = no scan
+      CLAMAV_ADDRESS: ${CLAMAV_ADDRESS:-}
+    volumes: [files:/data/files]
+    networks: [edge, backend]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  worker-cpu:
+    <<: *worker
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "cpu", "-n", "cpu@%h",
+              "--concurrency=${WORKER_CPU_CONCURRENCY:-4}", "--max-tasks-per-child=50"]
+    environment:
+      <<: *app-env
+      WORKER_NAME: cpu
+    mem_limit: 4g
+    cpus: 4.0
+    pids_limit: 256
+
+  worker-io:
+    <<: *worker
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "io", "-n", "io@%h",
+              "--concurrency=${WORKER_IO_CONCURRENCY:-8}", "--max-tasks-per-child=200"]
+    environment:
+      <<: *app-env
+      WORKER_NAME: io
+      # The only service holding LLM keys, and the only one with internet egress.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    networks: [backend, egress]
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 256
+
+  worker-default:
+    <<: *worker
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "default", "-n", "default@%h",
+              "--concurrency=${WORKER_DEFAULT_CONCURRENCY:-2}", "--max-tasks-per-child=200"]
+    environment:
+      <<: *app-env
+      WORKER_NAME: default
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 256
+
+  # Daily retention purge (purge_originals). The schedule lives in a tmpfs file.
+  beat:
+    <<: [*backend-image, *app-hardening]
+    command: ["celery", "-A", "app.workers.celery_app", "beat", "-s", "/tmp/celerybeat-schedule"]
+    environment:
+      <<: *app-env
+    networks: [backend]
+    depends_on:
+      redis: {condition: service_healthy}
+    mem_limit: 192m
+    cpus: 0.5
+    pids_limit: 64
+
+  migrate:
+    <<: [*backend-image, *app-hardening]
+    profiles: [tools]
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      MIGRATOR_DATABASE_URL: ${MIGRATOR_DATABASE_URL:?set MIGRATOR_DATABASE_URL in .env}
+    networks: [backend]
+    depends_on:
+      postgres: {condition: service_healthy}
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 64
+
+  postgres:
+    image: pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
+    restart: unless-stopped
+    user: "999:999"  # postgres in the image; no root entrypoint, so no capabilities needed
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-docintel}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      DOCINTEL_MIGRATOR_PASSWORD: ${DOCINTEL_MIGRATOR_PASSWORD:?set DOCINTEL_MIGRATOR_PASSWORD in .env}
+      DOCINTEL_APP_PASSWORD: ${DOCINTEL_APP_PASSWORD:?set DOCINTEL_APP_PASSWORD in .env}
+      DOCINTEL_READONLY_PASSWORD: ${DOCINTEL_READONLY_PASSWORD:?set DOCINTEL_READONLY_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    read_only: true
+    tmpfs: [/tmp, /var/run/postgresql]
+    shm_size: 128m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 2.0
+    pids_limit: 256
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  redis:
+    image: redis:8-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
+    restart: unless-stopped
+    user: redis
+    # Config (with the ACL password) is written to a 0600 tmpfs file, so it never appears in argv.
+    command:
+      - sh
+      - -c
+      - >-
+        umask 077 &&
+        printf '%s\n'
+        'user default off'
+        "user docintel on >$$REDIS_PASSWORD ~* &* +@all -@admin -@dangerous"
+        'dir /data' 'appendonly yes' 'protected-mode yes'
+        "maxmemory $$REDIS_MAXMEMORY" 'maxmemory-policy noeviction'
+        > /tmp/redis.conf &&
+        exec redis-server /tmp/redis.conf
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      REDIS_MAXMEMORY: 200mb
+    volumes: [redisdata:/data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 64
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli --user docintel --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  flower:
+    image: mher/flower:2.0@sha256:51c3c3db5be343e6335e3dbca5348708932bbcca992df6a39f1dad91e3b340df
+    profiles: [debug]
+    environment:
+      CELERY_BROKER_URL: ${REDIS_URL:?set REDIS_URL in .env}
+      FLOWER_BASIC_AUTH: ${FLOWER_BASIC_AUTH:?set FLOWER_BASIC_AUTH (user:password) in .env}
+    ports: ["127.0.0.1:5555:5555"]
+    networks: [backend, public]
+    read_only: true
+    tmpfs: [/tmp, /data]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 64
+
+  clamav:
+    image: clamav/clamav:1.4@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83
+    profiles: [scan]
+    networks: [backend, egress]  # egress for signature updates (freshclam)
+    volumes: [clamav:/var/lib/clamav]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g
+    pids_limit: 128
+
+networks:
+  public: {}
+  edge:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.29.211.0/24
+  backend:
+    internal: true
+  egress: {}
+
+volumes:
+  pgdata:
+  redisdata:
+  files:
+  caddy_data:
+  caddy_config:
+  clamav:
