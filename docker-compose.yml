@@ -263,7 +263,7 @@ services:
       retries: 5
 
   flower:
-    image: mher/flower:2.0@sha256:51c3c3db5be343e6335e3dbca5348708932bbcca992df6a39f1dad91e3b340df
+    image: mher/flower:2.1@sha256:a05e790ef6b544b1a6c45f2ab192ecb28a36634d04b8b192985777f6c5cf02ba
     profiles: [debug]
     environment:
       CELERY_BROKER_URL: ${REDIS_URL:?set REDIS_URL in .env}
