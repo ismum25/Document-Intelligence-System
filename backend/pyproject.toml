@@ -1,0 +1,111 @@
+[project]
+name = "docintel"
+version = "0.1.0"
+description = "AI-powered document intelligence: invoice extraction, validation and search"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # web and data
+    "fastapi>=0.120,<1",
+    "python-multipart>=0.0.20,<1",
+    "uvicorn[standard]>=0.35,<1",
+    "pydantic>=2.11,<3",
+    "pydantic-settings>=2.10,<3",
+    "sqlalchemy[asyncio]>=2.0.40,<2.1",
+    "asyncpg>=0.30,<1",
+    "psycopg[binary]>=3.2,<4",
+    "alembic>=1.16,<2",
+    "pgvector>=0.4,<1",
+    # jobs and limits
+    "celery[redis]>=5.5,<6",
+    "redis>=6,<8",
+    # security
+    "argon2-cffi>=25.1,<26",
+    "defusedxml>=0.7,<1",
+    # documents
+    "pymupdf>=1.26,<2",
+    "pikepdf>=9.10,<11",
+    "pillow>=13,<14",
+    "opencv-python-headless>=4.12,<5",
+    "numpy>=2.2,<3",
+    "pytesseract>=0.3.13,<1",
+    "pandas>=2.3,<3",
+    "python-calamine>=0.4,<1",
+    "openpyxl>=3.1,<4",
+    "charset-normalizer>=3.4,<4",
+    "python-magic>=0.4.27,<1",
+    # parsing and matching
+    "babel>=2.17,<3",
+    "dateparser>=1.2,<2",
+    "rapidfuzz>=3.13,<4",
+    # LLM and search
+    "google-genai>=1.30,<3",
+    "openai>=1.100,<3",
+    "fastembed>=0.7,<1",
+    # other
+    "structlog>=25.4,<26",
+    "typer>=0.16,<1",
+]
+
+[project.optional-dependencies]
+# Heavy; baked into the image only with the build arg WITH_PADDLE=1.
+ocr-paddle = [
+    "paddleocr>=3.2,<4",
+    "paddlepaddle>=3.1,<4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4,<10",
+    "pytest-asyncio>=1.1,<2",
+    "hypothesis>=6.135,<7",
+    "vcrpy>=7,<9",
+    "httpx>=0.28,<1",
+    "fakeredis>=2.30,<3",
+    "xlwt>=1.3,<2",  # writes the legacy .xls test fixture
+    "ruff>=0.12,<1",
+    "mypy>=1.17,<2",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["app/db/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "PT"]
+
+[tool.ruff.lint.per-file-ignores]
+# assert is how pytest checks; test fixtures use throwaway secrets; compound asserts read fine.
+"tests/**" = ["S101", "S105", "S106", "PT018"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["app"]
+exclude = ["app/db/migrations/versions/"]
+
+[[tool.mypy.overrides]]
+module = ["pgvector.*", "magic.*", "pytesseract.*", "fakeredis.*", "paddleocr.*", "celery.*", "kombu.*"]
+ignore_missing_imports = true
+
+# Celery and parts of PyMuPDF ship without type information.
+[[tool.mypy.overrides]]
+module = ["app.workers.*", "app.pipeline.pdf", "app.pipeline.ingest"]
+disallow_untyped_calls = false
+disallow_untyped_decorators = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+markers = [
+    "live: calls real Gemini/OpenRouter APIs; skipped without keys",
+    "db: needs Postgres and Redis (run via make test)",
+]
+addopts = "-m 'not live' -ra"
+filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
