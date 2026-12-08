@@ -1,0 +1,42 @@
+# `pre-commit install` once; hooks then run on every commit.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-merge-conflict
+      - id: detect-private-key
+      # Blocks files over 5 MB, so real invoices can't be committed by accident.
+      - id: check-added-large-files
+        args: ["--maxkb=5120"]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/
+
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy --strict (backend/app)
+        entry: bash -c 'cd backend && uv run --frozen mypy'
+        language: system
+        files: ^backend/app/.*\.py$
+        pass_filenames: false
+
+  - repo: https://github.com/biomejs/pre-commit
+    rev: v2.6.10
+    hooks:
+      - id: biome-check
+        files: ^frontend/
+        additional_dependencies: ["@biomejs/biome@2.6.10"]
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
