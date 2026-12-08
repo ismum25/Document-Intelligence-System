@@ -1,0 +1,64 @@
+# Test stack for `make test`: throwaway Postgres and Redis on tmpfs plus a `tests` service
+# built from the backend image (target `test`). The passwords below guard nothing real.
+
+name: docintel-test
+
+x-test-db-env: &test-db-env
+  POSTGRES_DB: docintel
+  POSTGRES_USER: postgres
+  POSTGRES_PASSWORD: test-superuser-pw
+  DOCINTEL_MIGRATOR_PASSWORD: test-migrator-pw
+  DOCINTEL_APP_PASSWORD: test-app-pw
+  DOCINTEL_READONLY_PASSWORD: test-readonly-pw
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
+    environment: *test-db-env
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    volumes:
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    tmpfs: ["/var/lib/postgresql:size=512m"]
+    shm_size: 128m
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d docintel"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
+    command: ["sh", "-c", "printf '%s\\n' 'user default off' 'user docintel on >test-redis-pw ~* &* +@all -@admin -@dangerous +flushdb +keys' 'save \"\"' 'appendonly no' > /tmp/redis.conf && exec redis-server /tmp/redis.conf"]
+    tmpfs: [/data, /tmp]
+    mem_limit: 96m
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=test-redis-pw redis-cli --user docintel --no-auth-warning ping | grep -q PONG"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  tests:
+    image: docintel-backend:test
+    build:
+      context: ./backend
+      target: test
+    environment:
+      ENV: test
+      PUBLIC_ORIGIN: https://localhost
+      DATABASE_URL: postgresql://docintel_app:test-app-pw@postgres:5432/docintel
+      MIGRATOR_DATABASE_URL: postgresql://docintel_migrator:test-migrator-pw@postgres:5432/docintel
+      READONLY_DATABASE_URL: postgresql://docintel_readonly:test-readonly-pw@postgres:5432/docintel
+      REDIS_URL: redis://docintel:test-redis-pw@redis:6379/0
+      SESSION_SECRET: test-session-secret-not-used-outside-tests-000000
+      STORAGE_ROOT: /tmp/files
+      LOG_FORMAT: console
+      HYPOTHESIS_STORAGE_DIRECTORY: /tmp/hypothesis
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
