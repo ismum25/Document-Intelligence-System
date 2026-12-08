@@ -1,0 +1,69 @@
+# The single HTTPS front door. /api/* -> FastAPI, everything else -> Next.js.
+# Env (set in docker-compose.yml):
+#   SITE_ADDRESS  localhost (dev) or the public domain
+#   CADDY_TLS     "internal" (local CA, needed for __Host- cookies) or an ACME email in production
+#   ENV           development | production (HSTS only in production)
+# The CSP comes from Next.js middleware, because it needs a per-request nonce.
+{
+	admin off
+	skip_install_trust
+	servers {
+		protocols h1 h2
+		# A Host header that doesn't match the TLS SNI gets 421, not our site.
+		strict_sni_host on
+	}
+}
+
+# Any other host name on plain HTTP: close the connection (no Caddy banner, no content).
+http:// {
+	abort
+}
+
+(hsts-production) {
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+(hsts-development) {
+}
+(hsts-test) {
+}
+
+{$SITE_ADDRESS:localhost} {
+	tls {$CADDY_TLS:internal}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+		-Via
+	}
+	import hsts-{$ENV:production}
+
+	# Uploads may be up to 500 MB and go straight to the API, never through Node.js.
+	@upload {
+		method POST
+		path /api/v1/documents
+	}
+	handle @upload {
+		request_body {
+			max_size 500MB
+		}
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	# flush_interval -1: SSE progress streams pass through unbuffered.
+	handle /api/* {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
