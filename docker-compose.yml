@@ -278,7 +278,7 @@ services:
     pids_limit: 64
 
   clamav:
-    image: clamav/clamav:1.4@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83
+    image: clamav/clamav:1.5@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56
     profiles: [scan]
     networks: [backend, egress]  # egress for signature updates (freshclam)
     volumes: [clamav:/var/lib/clamav]
