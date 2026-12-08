@@ -1,0 +1,113 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          enable-cache: true
+      - name: Install (locked)
+        working-directory: backend
+        run: uv sync --frozen --python 3.12
+      - name: ruff (incl. S security rules)
+        working-directory: backend
+        run: uv run --frozen ruff check . && uv run --frozen ruff format --check .
+      - name: mypy --strict
+        working-directory: backend
+        run: uv run --frozen mypy
+      # Same harness as local `make test`: Postgres (pgvector) + Redis on tmpfs, migrations
+      # applied as the migrator role, tests run as the DML-only app role.
+      - name: pytest
+        run: make test
+      # The mini golden-set eval (10 replayed invoices) joins this job with eval/ in phase 5.
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: hashFiles('frontend/package-lock.json') != ''
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Biome, tsc, Vitest, next build
+        if: hashFiles('frontend/package-lock.json') != ''
+        working-directory: frontend
+        run: |
+          npm ci
+          npx biome ci .
+          npx tsc --noEmit
+          npx vitest run
+          npx next build
+
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Stack up, Playwright through Caddy
+        if: hashFiles('frontend/package-lock.json') != ''
+        run: |
+          python3 scripts/init_env.py
+          make up
+          make migrate
+          cd frontend && npm ci && npx playwright install --with-deps chromium && npx playwright test
+
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks (full history)
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+      - name: pip-audit (locked runtime deps)
+        working-directory: backend
+        run: |
+          uv export --frozen --no-dev --no-emit-project --format requirements-txt > requirements.txt
+          uv tool run pip-audit --strict --disable-pip --require-hashes -r requirements.txt
+      - name: npm audit
+        if: hashFiles('frontend/package-lock.json') != ''
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+      - name: Build backend image
+        run: docker build --target runtime -t docintel-backend:ci backend
+      - name: Trivy (fail on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: docintel-backend:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
