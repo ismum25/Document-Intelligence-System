@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import tempfile
+import time
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -86,6 +87,16 @@ class LocalStorage:
         if not resolved.is_relative_to(self.root) or resolved == self.root:
             raise ValueError("storage key escapes the storage root")
         return resolved
+
+    def sweep_tmp(self, max_age_s: int = 3600) -> int:
+        """Remove temp files older than `max_age_s` (left when a process was killed mid-save)."""
+        cutoff = time.time() - max_age_s
+        removed = 0
+        for entry in self._tmp.iterdir():
+            if entry.is_file() and entry.stat().st_mtime < cutoff:
+                entry.unlink(missing_ok=True)
+                removed += 1
+        return removed
 
     def delete(self, key: str) -> None:
         """Remove an object; missing objects are fine (purge is idempotent).
