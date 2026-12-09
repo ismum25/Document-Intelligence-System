@@ -65,6 +65,12 @@ dev = [
     "ruff>=0.12,<1",
     "mypy>=1.17,<2",
 ]
+eval = [
+    "faker>=37,<50",
+    "jinja2>=3.1,<4",
+    "matplotlib>=3.10,<4",
+    "scipy>=1.15,<2",
+]
 
 [tool.uv]
 package = false
@@ -89,7 +95,8 @@ files = ["app"]
 exclude = ["app/db/migrations/versions/"]
 
 [[tool.mypy.overrides]]
-module = ["pgvector.*", "magic.*", "pytesseract.*", "fakeredis.*", "paddleocr.*", "celery.*", "kombu.*"]
+module = ["pgvector.*", "magic.*", "pytesseract.*", "fakeredis.*", "paddleocr.*", "celery.*", "kombu.*",
+          "dateparser.*"]
 ignore_missing_imports = true
 
 # Celery and parts of PyMuPDF ship without type information.

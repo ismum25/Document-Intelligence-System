@@ -28,10 +28,20 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # --- models: baked in at build time so workers never download at runtime ------------------
 FROM builder AS models
-ARG WITH_PADDLE=0
-# PaddleOCR and fastembed downloads (pinned versions + checksum check) are added with the
-# pipeline (phase 2) and search (phase 3); until then the directory is intentionally empty.
-RUN mkdir -p /opt/models
+# fastembed's quantized bge-small-en-v1.5 (384 dims, ~67 MB). The build fails if the file
+# differs from the pinned checksum. PaddleOCR models are not baked yet (see docs/decisions.md).
+ARG EMBED_MODEL=BAAI/bge-small-en-v1.5
+ARG EMBED_ONNX_SHA256=51f1bd0addd6e859e42c2c8021a5e5461385bb676a649f4b269aa445449f2431
+RUN mkdir -p /opt/models/fastembed && /opt/venv/bin/python - <<'PY'
+import hashlib, os, pathlib, sys
+from fastembed import TextEmbedding
+TextEmbedding(os.environ["EMBED_MODEL"], cache_dir="/opt/models/fastembed")
+onnx = next(pathlib.Path("/opt/models/fastembed").rglob("model_optimized.onnx")).resolve()
+digest = hashlib.sha256(onnx.read_bytes()).hexdigest()
+if digest != os.environ["EMBED_ONNX_SHA256"]:
+    sys.exit(f"embedding model checksum mismatch: {digest}")
+print("embedding model verified", digest)
+PY
 
 # --- runtime -----------------------------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS runtime
@@ -48,7 +58,9 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONPATH=/app \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    STORAGE_ROOT=/data/files
+    STORAGE_ROOT=/data/files \
+    MODELS_DIR=/opt/models \
+    HF_HUB_OFFLINE=1
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=models /opt/models /opt/models
 WORKDIR /app
