@@ -103,24 +103,38 @@ def _cursor_key(settings: Settings) -> bytes:
     return hashlib.sha256(b"cursor:" + settings.session_secret.get_secret_value().encode()).digest()
 
 
-def encode_cursor(created_at: datetime, row_id: UUID, settings: Settings) -> str:
-    """Opaque, HMAC-signed `(created_at, id)` so clients can't forge or tamper with positions."""
-    payload = f"{created_at.isoformat()}|{row_id}".encode()
-    sig = hmac.new(_cursor_key(settings), payload, hashlib.sha256).digest()[:16]
-    return base64.urlsafe_b64encode(payload + b"|" + sig).decode().rstrip("=")
+def sign_token(payload: str, settings: Settings) -> str:
+    """Opaque, HMAC-signed text so clients can't forge or tamper with list positions."""
+    raw = payload.encode()
+    sig = hmac.new(_cursor_key(settings), raw, hashlib.sha256).digest()[:16]
+    return base64.urlsafe_b64encode(raw + b"|" + sig).decode().rstrip("=")
 
 
-def decode_cursor(cursor: str, settings: Settings) -> tuple[datetime, UUID]:
-    """Inverse of `encode_cursor`; 400 VALIDATION_FAILED on any tampering."""
+def verify_token(token: str, settings: Settings) -> str:
+    """Inverse of `sign_token`; 400 VALIDATION_FAILED on any tampering."""
     try:
-        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
+        raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
         payload, sig = raw[:-17], raw[-16:]
         expected = hmac.new(_cursor_key(settings), payload, hashlib.sha256).digest()[:16]
         if raw[-17:-16] != b"|" or not hmac.compare_digest(sig, expected):
             raise ValueError("bad signature")
-        created_at, row_id = payload.decode().split("|")
-        return datetime.fromisoformat(created_at), UUID(row_id)
+        return payload.decode()
     except (ValueError, binascii.Error, UnicodeDecodeError) as exc:
+        raise AppError(ErrorCode.VALIDATION_FAILED, 400, "Invalid cursor") from exc
+
+
+def encode_cursor(created_at: datetime, row_id: UUID, settings: Settings) -> str:
+    """A signed `(created_at, id)` keyset position."""
+    return sign_token(f"{created_at.isoformat()}|{row_id}", settings)
+
+
+def decode_cursor(cursor: str, settings: Settings) -> tuple[datetime, UUID]:
+    """Inverse of `encode_cursor`; 400 VALIDATION_FAILED on any tampering."""
+    payload = verify_token(cursor, settings)
+    try:
+        created_at, row_id = payload.split("|")
+        return datetime.fromisoformat(created_at), UUID(row_id)
+    except ValueError as exc:
         raise AppError(ErrorCode.VALIDATION_FAILED, 400, "Invalid cursor") from exc
 
 

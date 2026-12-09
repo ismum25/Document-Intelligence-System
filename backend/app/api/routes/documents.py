@@ -6,16 +6,20 @@ import hashlib
 import json
 import re
 import unicodedata
+from datetime import timedelta
 from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import UUID
 
+import anyio
 import structlog
-from fastapi import APIRouter, File, Header, Path, UploadFile
+from fastapi import APIRouter, Header, Path, Request
 from fastapi.responses import FileResponse, JSONResponse
-from sqlalchemy import literal, select, tuple_
+from redis.asyncio import Redis
+from sqlalchemy import func, literal, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app.api import API_PREFIX
 from app.api.deps import (
@@ -27,9 +31,19 @@ from app.api.deps import (
     encode_cursor,
 )
 from app.core import ratelimit
+from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
-from app.core.security import has_role
-from app.db.models import Document, Invoice, Job, LineItem, Page, ProcessingEvent, ValidationIssue
+from app.core.security import has_role, utcnow
+from app.db.models import (
+    Batch,
+    Document,
+    Invoice,
+    Job,
+    LineItem,
+    Page,
+    ProcessingEvent,
+    ValidationIssue,
+)
 from app.schemas.common import Page as PageOf
 from app.schemas.documents import (
     BatchOut,
@@ -39,9 +53,9 @@ from app.schemas.documents import (
     HistoryOut,
     JobOut,
 )
-from app.schemas.invoices import ResultsOut, invoice_out
+from app.schemas.invoices import PageInfo, ResultsOut, invoice_out
 from app.services.reprocess import reset_for_reprocess
-from app.services.uploads import accept_upload
+from app.services.uploads import accept_upload, open_batch, strip_format_chars
 from app.storage import get_storage
 from app.workers.celery_app import QUEUES, enqueue
 
@@ -60,37 +74,89 @@ async def _get_doc(db: AsyncSession, document_id: UUID) -> Document:
     return doc
 
 
-@router.post("", status_code=202, response_model=BatchOut)
-async def upload(
-    files: Annotated[list[UploadFile], File(description="Up to MAX_FILES_PER_BATCH files")],
-    user: AuthUser,
-    db: DbSession,
-    redis: RedisClient,
-    settings: AppSettings,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
-) -> JSONResponse:
-    """Accept a batch: each file is stored, type-checked and queued (or recorded as failed)."""
-    if not files:
-        raise AppError(ErrorCode.VALIDATION_FAILED, 422, "No files in the upload")
-    if len(files) > settings.max_files_per_batch:
-        raise AppError(
-            ErrorCode.VALIDATION_FAILED,
-            422,
-            f"At most {settings.max_files_per_batch} files per batch",
-        )
-    if idempotency_key is not None and not _IDEMPOTENCY_KEY.fullmatch(idempotency_key):
-        raise AppError(ErrorCode.VALIDATION_FAILED, 422, "Invalid Idempotency-Key")
-    await ratelimit.enforce(redis, ratelimit.UPLOADS_PER_USER, f"user:{user.id}", cost=len(files))
+_MULTIPART_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "required": ["files"],
+                    "properties": {
+                        "files": {"type": "array", "items": {"type": "string", "format": "binary"}}
+                    },
+                }
+            }
+        },
+    }
+}
+
+
+async def check_capacity(
+    db: AsyncSession,
+    redis: Redis,
+    settings: Settings,
+    user_id: UUID,
+    *,
+    new_documents: int = 0,
+    new_bytes: int = 0,
+) -> None:
+    """Back-pressure and per-user quotas, all checked before any upload body is read.
+
+    503 QUEUE_FULL when the broker backlog is deeper than MAX_QUEUE_DEPTH; 429 RATE_LIMITED when
+    the user has too many documents waiting/in progress or has uploaded too much today.
+    """
     async with redis.pipeline(transaction=False) as pipe:
         for queue in QUEUES:
             pipe.llen(queue)
         depth = sum(int(n) for n in await pipe.execute())
     if depth > settings.max_queue_depth:
         log.warning("upload.queue_full", depth=depth, limit=settings.max_queue_depth)
-        raise AppError(
-            ErrorCode.QUEUE_FULL, 503, "The system is busy, try again shortly",
-            headers={"Retry-After": "30"},
-        )  # fmt: skip
+        raise AppError(ErrorCode.QUEUE_FULL, 503, "The system is busy, try again shortly",
+                       headers={"Retry-After": "30"})  # fmt: skip
+    mine = select(Batch.id).where(Batch.created_by == user_id).scalar_subquery()
+    active = await db.scalar(
+        select(func.count()).where(
+            Document.batch_id.in_(mine), Document.status.in_(("queued", "processing"))
+        )
+    )
+    if int(active or 0) + new_documents > settings.max_active_documents_per_user:
+        log.info("upload.quota", quota="active_documents", active=active)
+        raise AppError(ErrorCode.RATE_LIMITED, 429, "You have too many documents in progress",
+                       headers={"Retry-After": "60"})  # fmt: skip
+    if new_bytes:
+        since = utcnow() - timedelta(days=1)
+        used = await db.scalar(
+            select(func.coalesce(func.sum(Document.size_bytes), 0)).where(
+                Document.batch_id.in_(mine), Document.created_at >= since
+            )
+        )
+        if int(used or 0) + new_bytes > settings.max_upload_mb_per_user_per_day * 1024 * 1024:
+            log.info("upload.quota", quota="daily_bytes")
+            raise AppError(ErrorCode.RATE_LIMITED, 429, "Daily upload volume reached",
+                           headers={"Retry-After": "3600"})  # fmt: skip
+
+
+@router.post("", status_code=202, response_model=BatchOut, openapi_extra=_MULTIPART_BODY)
+async def upload(
+    request: Request,
+    user: AuthUser,
+    db: DbSession,
+    redis: RedisClient,
+    settings: AppSettings,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> JSONResponse:
+    """Accept a batch: each file is stored, type-checked and queued (or recorded as failed).
+
+    There is no body parameter on purpose: FastAPI would parse (and spool) the whole multipart
+    body before solving dependencies. Authentication, CSRF, limits and quotas all run first;
+    the form is read only after they pass.
+    """
+    if idempotency_key is not None and not _IDEMPOTENCY_KEY.fullmatch(idempotency_key):
+        raise AppError(ErrorCode.VALIDATION_FAILED, 422, "Invalid Idempotency-Key")
+    declared = int(request.headers.get("content-length") or 0)
+    await ratelimit.enforce(redis, ratelimit.UPLOADS_PER_USER, f"user:{user.id}")
+    await check_capacity(db, redis, settings, user.id, new_documents=1, new_bytes=declared)
     idem_key = None
     if idempotency_key is not None:
         idem_key = f"idem:{user.id}:{hashlib.sha256(idempotency_key.encode()).hexdigest()}"
@@ -103,18 +169,49 @@ async def upload(
         if previous is not None:
             log.info("upload.idempotent_replay")
             return JSONResponse(json.loads(previous), status_code=202)
+    batch: BatchOut | None = None
     try:
-        batch = await accept_upload(
-            db, get_storage(settings.storage_root), settings, list(files), user.id
+        form = await request.form(
+            max_files=settings.max_files_per_batch, max_fields=10, max_part_size=64 * 1024
         )
+        try:
+            files = [f for f in form.getlist("files") if isinstance(f, StarletteUploadFile)]
+            if not files:
+                raise AppError(ErrorCode.VALIDATION_FAILED, 422, "No files in the upload")
+            if len(files) > 1:  # the first file was charged before reading the body
+                await ratelimit.enforce(
+                    redis, ratelimit.UPLOADS_PER_USER, f"user:{user.id}", cost=len(files) - 1
+                )
+            # Real sizes: a chunked body has no Content-Length, so the pre-check saw 0 bytes.
+            await check_capacity(
+                db, redis, settings, user.id,
+                new_documents=len(files), new_bytes=sum(f.size or 0 for f in files),
+            )  # fmt: skip
+            batch = await open_batch(db, user.id)
+            await accept_upload(db, get_storage(settings.storage_root), settings, files, batch)
+        finally:
+            await form.close()
     except BaseException:
         if idem_key:
-            await redis.delete(idem_key)
+            with anyio.CancelScope(shield=True):
+                await _settle_failed_idempotency(redis, idem_key, batch)
         raise
     body = batch.model_dump(mode="json")
     if idem_key:
         await redis.set(idem_key, json.dumps(body), ex=IDEMPOTENCY_TTL_S)
     return JSONResponse(body, status_code=202)
+
+
+async def _settle_failed_idempotency(redis: Redis, key: str, batch: BatchOut | None) -> None:
+    """After a failed upload: replay what was already accepted, or free the key for a retry.
+
+    Files commit one by one, so a retry under the same key must not re-upload those again.
+    """
+    if batch is not None and batch.documents:
+        log.warning("upload.partial_batch", accepted=len(batch.documents))
+        await redis.set(key, json.dumps(batch.model_dump(mode="json")), ex=IDEMPOTENCY_TTL_S)
+    else:
+        await redis.delete(key)
 
 
 @router.get("", response_model=PageOf[DocumentOut])
@@ -158,9 +255,22 @@ async def get_results(document_id: UUID, db: DbSession) -> ResultsOut:
     doc = await _get_doc(db, document_id)
     invoices = list(
         await db.scalars(
-            select(Invoice).where(Invoice.document_id == doc.id).order_by(Invoice.segment_no)
+            select(Invoice)
+            .where(Invoice.document_id == doc.id, Invoice.run_no == doc.run_no)
+            .order_by(Invoice.segment_no)
         )
     )
+    pages = (
+        await db.execute(
+            select(
+                Page.page_no, Page.source, Page.sheet_name, Page.ocr_confidence,
+                Page.image_key.is_not(None),
+                Page.layout["width"].as_integer(), Page.layout["height"].as_integer(),
+            )
+            .where(Page.document_id == doc.id, Page.run_no == doc.run_no)
+            .order_by(Page.page_no)
+        )
+    ).all()  # fmt: skip
     ids = [i.id for i in invoices]
     lines = list(
         await db.scalars(
@@ -177,6 +287,18 @@ async def get_results(document_id: UUID, db: DbSession) -> ResultsOut:
     return ResultsOut(
         document_id=doc.id,
         status=doc.status,
+        pages=[
+            PageInfo(
+                page_no=no,
+                source=source,
+                sheet_name=sheet,
+                ocr_confidence=conf,
+                has_image=bool(has_image) and doc.file_purged_at is None,
+                width=w,
+                height=h,
+            )  # fmt: skip
+            for no, source, sheet, conf, has_image, w, h in pages
+        ],
         invoices=[
             invoice_out(
                 inv,
@@ -197,10 +319,11 @@ async def page_image(
     key = await db.scalar(
         select(Page.image_key).where(Page.document_id == doc.id, Page.page_no == page_no)
     )
-    if key is None or doc.file_purged_at is not None:
+    path = get_storage(settings.storage_root).path(key) if key else None
+    if path is None or doc.file_purged_at is not None or not path.exists():
         raise AppError(ErrorCode.NOT_FOUND, 404, "No image for this page")
     return FileResponse(
-        get_storage(settings.storage_root).path(key),
+        path,
         media_type="image/png",
         headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
     )
@@ -208,7 +331,8 @@ async def page_image(
 
 def content_disposition(filename: str) -> str:
     """`attachment` with a sanitized ASCII fallback and an RFC 5987 UTF-8 name."""
-    name = _DISPOSITION_UNSAFE.sub("", unicodedata.normalize("NFC", filename)).strip(" .") or "file"
+    normalized = strip_format_chars(unicodedata.normalize("NFC", filename))
+    name = _DISPOSITION_UNSAFE.sub("", normalized).strip(" .") or "file"
     ascii_name = name.encode("ascii", "replace").decode().replace("?", "_")
     return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name, safe='')}"
 
@@ -217,10 +341,11 @@ def content_disposition(filename: str) -> str:
 async def original_file(document_id: UUID, db: DbSession, settings: AppSettings) -> FileResponse:
     """The original, always as a download (never inline) with nosniff."""
     doc = await _get_doc(db, document_id)
-    if doc.storage_key is None or doc.file_purged_at is not None:
+    path = get_storage(settings.storage_root).path(doc.storage_key) if doc.storage_key else None
+    if path is None or doc.file_purged_at is not None or not path.exists():
         raise AppError(ErrorCode.NOT_FOUND, 404, "The original file is no longer stored")
     return FileResponse(
-        get_storage(settings.storage_root).path(doc.storage_key),
+        path,
         media_type=doc.mime_type,
         headers={
             "Content-Disposition": content_disposition(doc.original_filename),
@@ -245,9 +370,20 @@ async def history(document_id: UUID, db: DbSession) -> HistoryOut:
 
 @router.post("/{document_id}/reprocess", response_model=DocumentOut, status_code=202)
 async def reprocess(
-    document_id: UUID, user: AuthUser, db: DbSession, force: bool = False
+    document_id: UUID,
+    user: AuthUser,
+    db: DbSession,
+    redis: RedisClient,
+    settings: AppSettings,
+    force: bool = False,
 ) -> DocumentOut:
-    """Run the pipeline again. Reviewed results need an admin and `force=true`."""
+    """Run the pipeline again. Reviewed results need an admin and `force=true`.
+
+    Reprocessing queues as much work as an upload, so it shares the upload limiter, the queue
+    back-pressure and the active-documents quota.
+    """
+    await ratelimit.enforce(redis, ratelimit.UPLOADS_PER_USER, f"user:{user.id}")
+    await check_capacity(db, redis, settings, user.id, new_documents=1)
     doc = await db.run_sync(
         reset_for_reprocess,
         document_id,
@@ -255,5 +391,5 @@ async def reprocess(
         is_admin=has_role(user.role, "admin"),
         force=force,
     )
-    await run_in_threadpool(enqueue, "ingest_document", str(doc.id))
+    await run_in_threadpool(enqueue, "ingest_document", str(doc.id), doc.run_no)
     return DocumentOut.of(doc)
