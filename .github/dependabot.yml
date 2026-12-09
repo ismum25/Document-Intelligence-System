@@ -7,13 +7,16 @@ updates:
     schedule: {interval: weekly}
     groups:
       backend: {patterns: ["*"], update-types: [minor, patch]}
-  - package-ecosystem: npm  # frontend/ arrives in phase 4 (npm: pnpm is not installed here)
+  - package-ecosystem: npm  # npm, not pnpm: see docs/decisions.md
     directory: /frontend
     schedule: {interval: weekly}
     groups:
       frontend: {patterns: ["*"], update-types: [minor, patch]}
   - package-ecosystem: docker
     directory: /backend
+    schedule: {interval: weekly}
+  - package-ecosystem: docker
+    directory: /frontend
     schedule: {interval: weekly}
   - package-ecosystem: docker-compose
     directory: /

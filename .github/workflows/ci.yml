@@ -35,9 +35,10 @@ jobs:
         run: uv run --frozen mypy
       # Same harness as local `make test`: Postgres (pgvector) + Redis on tmpfs, migrations
       # applied as the migrator role, tests run as the DML-only app role.
+      # Includes the mini golden-set eval (tests/integration/test_golden_mini.py): 10 generated
+      # invoices through the whole pipeline with the deterministic provider, above a set accuracy.
       - name: pytest
         run: make test
-      # The mini golden-set eval (10 replayed invoices) joins this job with eval/ in phase 5.
 
   frontend:
     runs-on: ubuntu-24.04
@@ -47,13 +48,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: hashFiles('frontend/package-lock.json') != ''
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Biome, tsc, Vitest, next build
-        if: hashFiles('frontend/package-lock.json') != ''
         working-directory: frontend
         run: |
           npm ci
@@ -71,11 +70,15 @@ jobs:
         with:
           persist-credentials: false
       - name: Stack up, Playwright through Caddy
-        if: hashFiles('frontend/package-lock.json') != ''
         run: |
           python3 scripts/init_env.py
-          make up
+          LLM_PROVIDERS='["fake"]' make up
           make migrate
+          # A run-scoped admin: random password, never printed.
+          export E2E_EMAIL=e2e@example.com
+          E2E_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+          export E2E_PASSWORD
+          DOCINTEL_ADMIN_PASSWORD="$E2E_PASSWORD" make create-admin EMAIL="$E2E_EMAIL"
           cd frontend && npm ci && npx playwright install --with-deps chromium && npx playwright test
 
   security:
@@ -99,15 +102,23 @@ jobs:
           uv export --frozen --no-dev --no-emit-project --format requirements-txt > requirements.txt
           uv tool run pip-audit --strict --disable-pip --require-hashes -r requirements.txt
       - name: npm audit
-        if: hashFiles('frontend/package-lock.json') != ''
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=high
       - name: Build backend image
         run: docker build --target runtime -t docintel-backend:ci backend
-      - name: Trivy (fail on fixable HIGH/CRITICAL)
+      - name: Trivy backend (fail on fixable HIGH/CRITICAL)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: docintel-backend:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Build frontend image
+        run: docker build -t docintel-web:ci frontend
+      - name: Trivy frontend (fail on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: docintel-web:ci
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
