@@ -15,7 +15,8 @@ services:
   postgres:
     image: pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
     environment: *test-db-env
-    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off",
+              "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic"]
     volumes:
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
     tmpfs: ["/var/lib/postgresql:size=512m"]

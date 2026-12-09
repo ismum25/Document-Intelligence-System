@@ -12,6 +12,9 @@ services:
       - "127.0.0.1:443:443"
     mem_limit: 128m  # peaked at 57 MiB with 64m during multipart uploads
 
+  web:
+    mem_limit: 192m
+
   api:
     environment:
       ENV: development
@@ -20,7 +23,7 @@ services:
       OCR_ENGINE: tesseract
     volumes:
       - ./logs:/app/logs
-    mem_limit: 384m
+    mem_limit: 640m  # the embedding model loads on the first semantic search
 
   # One worker for every queue, one task at a time (the production pools are split by queue).
   worker:
