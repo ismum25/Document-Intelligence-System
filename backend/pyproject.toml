@@ -22,7 +22,7 @@ dependencies = [
     "argon2-cffi>=25.1,<26",
     "defusedxml>=0.7,<1",
     # documents
-    "pymupdf>=1.26,<2",
+    "pymupdf>=1.26,<3",
     "pikepdf>=9.10,<11",
     "pillow>=13,<14",
     "opencv-python-headless>=4.12,<5",
