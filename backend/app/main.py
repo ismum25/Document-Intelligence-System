@@ -18,7 +18,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api import API_PREFIX
 from app.api.deps import current_user
-from app.api.routes import auth, documents, events, health
+from app.api.routes import auth, documents, events, health, invoices, jobs, search, stats
 from app.core.config import Settings, get_settings
 from app.core.errors import ErrorCode, problem_response, register_error_handlers
 from app.core.logging import bind_context, configure_logging
@@ -139,6 +139,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     protected = [Depends(current_user)]
     app.include_router(documents.router, dependencies=protected)
     app.include_router(events.router, dependencies=protected)
+    app.include_router(invoices.router, dependencies=protected)
+    app.include_router(search.router, dependencies=protected)
+    app.include_router(stats.router, dependencies=protected)
+    app.include_router(jobs.router, dependencies=protected)  # plus require_role("admin")
 
     # add_middleware wraps, so the last one added is the outermost.
     app.add_middleware(OriginGuardMiddleware, public_origin=settings.public_origin)
