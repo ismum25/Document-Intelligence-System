@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.logging import configure_logging
-from app.core.security import PASSWORD_MAX, PASSWORD_MIN, Role, hash_password
+from app.core.security import PASSWORD_MAX, PASSWORD_MIN, Role, hash_password, utcnow
 from app.db.models import Document, User
 from app.db.session import worker_session
 from app.services.reprocess import reset_for_reprocess
@@ -148,31 +148,44 @@ def purge_originals(
 def reprocess(
     status: Annotated[str, typer.Option(help="Documents in this status")] = "failed",
     since: Annotated[str | None, typer.Option(help="Created on or after (YYYY-MM-DD)")] = None,
+    stale_minutes: Annotated[
+        int, typer.Option(help="queued/processing only: untouched for at least this long")
+    ] = 30,
 ) -> None:
-    """Queue every matching document for a new run (e.g. after an outage)."""
+    """Queue every matching document for a new run (e.g. after an outage).
+
+    `--status queued` or `processing` is the recovery path for documents stuck because a broker
+    or database outage stranded their tasks: only documents not updated for `--stale-minutes`
+    are touched, so normal backlog and running work are left alone.
+    """
     _configure_cli_logging()
-    if status not in ("failed", "completed", "needs_review", "queued"):
-        raise typer.BadParameter("status must be failed, completed, needs_review or queued")
+    if status not in ("failed", "completed", "needs_review", "queued", "processing"):
+        raise typer.BadParameter(
+            "status must be failed, completed, needs_review, queued or processing"
+        )
+    stuck = status in ("queued", "processing")
     since_date = dt.date.fromisoformat(since) if since else None
     queued = skipped = 0
     with worker_session() as session:
         query = select(Document.id).where(Document.status == status)
         if since_date:
             query = query.where(Document.created_at >= since_date)
+        if stuck:
+            cutoff = utcnow() - dt.timedelta(minutes=max(1, stale_minutes))
+            query = query.where(Document.updated_at < cutoff)
         ids = list(session.scalars(query))
+        session.commit()
         for document_id in ids:
-            if status == "queued":  # stuck before ingestion (broker was down): just re-send
-                enqueue("ingest_document", str(document_id))
-                queued += 1
-                continue
             try:
-                reset_for_reprocess(session, document_id, None, is_admin=False, force=False)
+                doc = reset_for_reprocess(
+                    session, document_id, None, is_admin=stuck, force=False, stale_processing=stuck
+                )
             except AppError as exc:
-                session.rollback()
+                session.rollback()  # releases the row lock taken by reset_for_reprocess
                 skipped += 1
                 log.info("cli.reprocess_skipped", document_id=str(document_id), reason=exc.detail)
                 continue
-            enqueue("ingest_document", str(document_id))
+            enqueue("ingest_document", str(document_id), doc.run_no)
             queued += 1
     typer.echo(f"Queued {queued} document(s); skipped {skipped}")
 
