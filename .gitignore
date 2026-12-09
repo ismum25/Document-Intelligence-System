@@ -6,6 +6,8 @@
 # local data and logs
 logs/
 eval/dataset/real/
+eval/dataset/synthetic/
+eval/results/
 
 # python
 .venv/
@@ -16,6 +18,7 @@ __pycache__/
 .pytest_cache/
 .hypothesis/
 backend/openapi.json
+frontend/openapi.json
 
 # node
 node_modules/
