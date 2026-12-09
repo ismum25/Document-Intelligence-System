@@ -58,11 +58,23 @@ class Settings(BaseSettings):
     review_fallback_results: bool = True
     llm_daily_budget_usd: Decimal = Field(default=Decimal("5"), gt=0)
     llm_price_table: list[PriceEntry] = []
+    llm_timeout_s: PositiveInt = 45
+    # Per document: at most 3 x segments + 10 calls and this many tokens (in + out).
+    llm_max_tokens_per_document: PositiveInt = 400_000
+    # Gemini 3 "thinking_level"; empty sends none (for models that reject the setting).
+    gemini_thinking_level: Literal["", "minimal", "low", "medium", "high"] = "low"
+
+    # Local embedding model (fastembed), baked into the image under MODELS_DIR; never downloaded.
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    models_dir: Path = Path("/opt/models")
 
     max_upload_mb: PositiveInt = 500
     max_files_per_batch: PositiveInt = 50
     max_pages: PositiveInt = 2000
     max_queue_depth: PositiveInt = 500
+    # Per-user quotas: documents waiting or in progress, and bytes uploaded per rolling day.
+    max_active_documents_per_user: PositiveInt = 200
+    max_upload_mb_per_user_per_day: PositiveInt = 20_480
     retention_days: PositiveInt = 90
 
     ocr_engine: Literal["paddle", "tesseract"] = "tesseract"
@@ -83,6 +95,8 @@ class Settings(BaseSettings):
     def _check(self) -> Settings:
         if self.log_format is None:
             self.log_format = "json" if self.env == "production" else "console"
+        if self.env == "test" and "llm_providers" not in self.model_fields_set:
+            self.llm_providers = ["fake"]  # tests never reach a paid API unless they ask to
         origin = urlsplit(self.public_origin)
         if origin.scheme not in ("http", "https") or not origin.hostname or origin.path.strip("/"):
             raise ValueError("PUBLIC_ORIGIN must look like https://host[:port]")
