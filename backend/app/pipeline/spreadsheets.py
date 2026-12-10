@@ -7,18 +7,21 @@ Formulas are never evaluated: calamine returns the cached values. Every read is 
 from __future__ import annotations
 
 import csv
-import datetime as dt
+import json
 import re
+import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
 import charset_normalizer
-import python_calamine as calamine
 import structlog
 
 from app.core.errors import ErrorCode
 from app.pipeline.filetype import rejected
+from app.pipeline.sheet_reader import MAX_CELL_CHARS, MAX_TEXT_CHARS
+from app.pipeline.sheet_reader import cell_text as _cell_text
 
 log = structlog.get_logger(__name__)
 
@@ -26,7 +29,7 @@ MAX_SHEETS = 50
 MAX_ROWS = 100_000
 MAX_COLS = 200
 MAX_CELLS = 2_000_000
-MAX_CELL_CHARS = 200
+READ_TIMEOUT_S = 120
 HEADER_SCAN_ROWS = 20
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
 _NUMBER = re.compile(r"^[-+(]?[\d.,\s]+%?\)?$")
@@ -47,18 +50,6 @@ class Sheet:
     truncated: bool = False
 
 
-def _cell_text(value: object) -> str:
-    if value is None or value == "":
-        return ""
-    if isinstance(value, bool):
-        return "TRUE" if value else "FALSE"
-    if isinstance(value, float):
-        return str(int(value)) if value.is_integer() and abs(value) < 1e15 else repr(value)
-    if isinstance(value, dt.datetime | dt.date | dt.time):
-        return value.isoformat()
-    return _CONTROL.sub(" ", str(value)).strip()
-
-
 def _trim(rows: list[list[str]]) -> list[list[str]]:
     while rows and not any(rows[-1]):
         rows.pop()
@@ -67,31 +58,38 @@ def _trim(rows: list[list[str]]) -> list[list[str]]:
 
 
 def read_workbook(path: Path) -> list[Sheet]:
-    """Every sheet of an XLSX/XLS as text cells (capped). Raises CORRUPT_FILE/EMPTY_DOCUMENT."""
+    """Every sheet of an XLSX/XLS as text cells (capped), parsed in a memory-limited child process.
+
+    Raises CORRUPT_FILE (unreadable, password-protected, or too large to parse safely),
+    PROCESSING_TIMEOUT, or EMPTY_DOCUMENT.
+    """
     try:
-        workbook = calamine.CalamineWorkbook.from_path(str(path))
-    except calamine.PasswordError as exc:
-        raise rejected(ErrorCode.CORRUPT_FILE, "The workbook is password-protected") from exc
-    except (calamine.CalamineError, ValueError, OSError) as exc:
-        raise rejected(ErrorCode.CORRUPT_FILE, "The workbook couldn't be read") from exc
-    names = list(workbook.sheet_names)
-    if len(names) > MAX_SHEETS:
-        log.warning("sheets.truncated", sheets=len(names), kept=MAX_SHEETS)
-    sheets = []
-    for name in names[:MAX_SHEETS]:
-        try:
-            raw = workbook.get_sheet_by_name(name)
-            width = min(max(1, raw.width), MAX_COLS)
-            nrows = min(MAX_ROWS, MAX_CELLS // width)
-            data = raw.to_python(skip_empty_area=False, nrows=nrows)
-            merged = list(raw.merged_cell_ranges or [])
-        except (calamine.CalamineError, ValueError) as exc:
-            raise rejected(ErrorCode.CORRUPT_FILE, "A sheet couldn't be read") from exc
-        rows = _trim([[_cell_text(c) for c in row[:MAX_COLS]] for row in data])
-        truncated = raw.height > nrows or raw.width > MAX_COLS
-        sheets.append(
-            Sheet(name=_cell_text(name)[:100], rows=rows, merged=merged, truncated=truncated)
-        )
+        done = subprocess.run(  # noqa: S603 (fixed argv: our interpreter and module)
+            [sys.executable, "-m", "app.pipeline.sheet_reader", str(path),
+             str(MAX_SHEETS), str(MAX_ROWS), str(MAX_COLS), str(MAX_CELLS)],
+            capture_output=True,
+            timeout=READ_TIMEOUT_S,
+            check=False,
+        )  # fmt: skip
+    except subprocess.TimeoutExpired as exc:
+        raise rejected(ErrorCode.PROCESSING_TIMEOUT, "Reading the workbook took too long") from exc
+    if done.returncode == 2:
+        raise rejected(ErrorCode.CORRUPT_FILE, "The workbook is password-protected")
+    if done.returncode != 0:
+        log.warning("sheets.reader_failed", returncode=done.returncode)  # stderr may hold cell text
+        raise rejected(ErrorCode.CORRUPT_FILE, "The workbook couldn't be read safely")
+    raw_sheets = json.loads(done.stdout)
+    if raw_sheets and raw_sheets[0]["sheets_truncated"]:
+        log.warning("sheets.truncated", kept=MAX_SHEETS)
+    sheets = [
+        Sheet(
+            name=r["name"],
+            rows=_trim(r["rows"]),
+            merged=[((m[0][0], m[0][1]), (m[1][0], m[1][1])) for m in r["merged"]],
+            truncated=r["truncated"],
+        )  # fmt: skip
+        for r in raw_sheets
+    ]
     if not any(s.rows for s in sheets):
         raise rejected(ErrorCode.EMPTY_DOCUMENT, "The workbook has no data")
     return sheets
@@ -124,13 +122,17 @@ def read_csv(path: Path) -> Sheet:
         dialect = csv.excel
     rows: list[list[str]] = []
     truncated = False
+    cells = chars = 0
     try:
         with path.open(encoding=encoding, errors="replace", newline="") as fh:
             for row in csv.reader(fh, dialect):
-                if len(rows) >= MAX_ROWS:
+                kept = [_cell_text(c)[:MAX_CELL_CHARS] for c in row[:MAX_COLS]]
+                cells += len(kept)
+                chars += sum(len(c) for c in kept)
+                if len(rows) >= MAX_ROWS or cells > MAX_CELLS or chars > MAX_TEXT_CHARS:
                     truncated = True
                     break
-                rows.append([_cell_text(c) for c in row[:MAX_COLS]])
+                rows.append(kept)
     except csv.Error as exc:
         raise rejected(ErrorCode.CORRUPT_FILE, "The CSV couldn't be parsed") from exc
     rows = _trim(rows)
@@ -181,8 +183,12 @@ def column_letter(index: int) -> str:
 
 
 def sheet_to_text(sheet: Sheet) -> str:
-    """One line per non-empty row, each cell as `Sheet1!B7: value`; the references are evidence."""
+    """One line per non-empty row, each cell as `Sheet1!B7: value`; the references are evidence.
+
+    Stops at MAX_TEXT_CHARS (cell references add ~12 characters per cell to the cell text).
+    """
     lines = []
+    size = 0
     for r, row in enumerate(sheet.rows):
         cells = [
             f"{sheet.name}!{column_letter(c)}{r + 1}: {value[:MAX_CELL_CHARS]}"
@@ -190,5 +196,9 @@ def sheet_to_text(sheet: Sheet) -> str:
             if value
         ]
         if cells:
-            lines.append(" | ".join(cells))
+            line = " | ".join(cells)
+            size += len(line) + 1
+            if size > MAX_TEXT_CHARS:
+                break
+            lines.append(line)
     return "\n".join(lines)
