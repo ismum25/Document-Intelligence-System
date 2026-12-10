@@ -1,0 +1,410 @@
+/* Review workspace: page on the left, fields and the tape beside it, issues beneath them.
+   Panels are separated by rules and space; only the tape is a raised surface. */
+.workspace {
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  display: grid;
+  gap: var(--space-3);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--rule);
+}
+.titleBlock {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.fileName {
+  color: var(--graphite);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.supplier {
+  font-size: var(--text-md);
+  color: var(--ink);
+}
+.actions {
+  margin-left: auto;
+  display: flex;
+  gap: var(--space-2);
+}
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.invoiceTabs {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--rule);
+}
+.invoiceTab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  font: inherit;
+  font-weight: 560;
+  color: var(--graphite);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.invoiceTab[aria-current="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px) 300px;
+  grid-template-areas:
+    "viewer fields tape"
+    "viewer issues issues";
+  grid-template-rows: auto 1fr;
+  gap: var(--space-4) var(--space-5);
+  align-items: start;
+}
+.grid > :nth-child(1) {
+  grid-area: viewer;
+}
+.grid > :nth-child(2) {
+  grid-area: fields;
+}
+.grid > :nth-child(3) {
+  grid-area: tape;
+}
+.grid > :nth-child(4) {
+  grid-area: issues;
+}
+
+/* --- viewer --- */
+.viewer {
+  position: sticky;
+  top: calc(var(--bar-height) + var(--space-3));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: calc(100dvh - var(--bar-height) - var(--space-6));
+  min-height: 420px;
+  border: 1px solid var(--rule);
+  background: var(--shade);
+}
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+  font-size: var(--text-sm);
+}
+.group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.scroller {
+  overflow: auto;
+  padding: var(--space-4);
+}
+.canvas {
+  position: relative;
+  margin: 0 auto;
+  background: var(--sheet);
+  box-shadow: 0 1px 3px rgb(29 36 48 / 0.12);
+}
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.box {
+  fill: none;
+  stroke: var(--evidence-edge);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+.boxActive {
+  fill: var(--evidence);
+  stroke: var(--evidence-edge);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.viewerEmpty {
+  padding: var(--space-5);
+  color: var(--graphite);
+  max-width: 60ch;
+}
+
+/* --- fields --- */
+.panelTitle {
+  font-size: var(--text-sm);
+  font-weight: 620;
+  color: var(--graphite);
+  margin-bottom: var(--space-2);
+}
+.fields {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  min-width: 0;
+}
+.fieldList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+.fieldRow {
+  position: relative;
+  display: grid;
+  border-bottom: 1px solid var(--rule);
+}
+.fieldRow[data-selected] {
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.fieldButton {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "label mark"
+    "value mark"
+    "evidence evidence";
+  gap: 1px var(--space-2);
+  padding: var(--space-2) 56px var(--space-2) var(--space-2);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fieldButton:hover {
+  background: var(--sheet);
+}
+.fieldLabel {
+  grid-area: label;
+  font-size: var(--text-sm);
+  color: var(--graphite);
+  padding: var(--space-2) var(--space-2) 0;
+}
+.fieldButton .fieldLabel {
+  padding: 0;
+}
+.fieldValue {
+  grid-area: value;
+  font-size: var(--text-lg);
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+.fieldValue[data-empty] {
+  font-size: var(--text-md);
+  font-weight: 400;
+  color: var(--graphite);
+}
+.mark {
+  grid-area: mark;
+  align-self: center;
+}
+.mark[data-state="ok"] {
+  color: var(--reconciled);
+}
+.mark[data-state="warn"] {
+  color: var(--needs-look);
+}
+.mark[data-state="error"] {
+  color: var(--discrepancy);
+}
+.evidence {
+  grid-area: evidence;
+  font-size: var(--text-xs);
+  color: var(--graphite);
+  overflow-wrap: anywhere;
+}
+.editButton {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-1);
+  height: 26px;
+  font-size: var(--text-sm);
+}
+.editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+}
+.editor :global(.input) {
+  flex: 1 1 140px;
+}
+.editorError {
+  flex-basis: 100%;
+  color: var(--discrepancy);
+  font-size: var(--text-sm);
+}
+
+/* --- line items --- */
+.lines {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+.lineTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.lineTable th {
+  font-weight: 560;
+  color: var(--graphite);
+  text-align: left;
+  padding: 2px var(--space-1);
+  border-bottom: 1px solid var(--rule);
+}
+.lineTable td {
+  border-bottom: 1px solid var(--rule);
+  padding: 0;
+}
+.right {
+  text-align: right !important;
+}
+.cellButton {
+  display: block;
+  width: 100%;
+  padding: var(--space-1);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: text;
+}
+.cellButton:hover {
+  background: var(--sheet);
+}
+
+/* --- issues --- */
+.issues {
+  min-width: 0;
+}
+.count {
+  font-weight: 500;
+}
+.issueList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+.issue {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--rule);
+}
+.issue > svg {
+  margin-top: 3px;
+}
+.issue[data-severity="error"] > svg {
+  color: var(--discrepancy);
+}
+.issue[data-severity="warning"] > svg {
+  color: var(--needs-look);
+}
+.issueTitle {
+  font-weight: 600;
+}
+.muted {
+  color: var(--graphite);
+}
+
+.keys {
+  color: var(--graphite);
+  font-size: var(--text-xs);
+}
+.keys kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0 4px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--sheet);
+  font: inherit;
+  text-align: center;
+}
+
+.message {
+  max-width: 640px;
+  padding: var(--space-7) var(--space-6);
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+.loading {
+  padding: var(--space-5);
+}
+.loadingTitle {
+  height: 28px;
+  width: 320px;
+}
+.loadingPanel {
+  height: 320px;
+}
+
+@media (max-width: 1200px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "viewer viewer"
+      "fields tape"
+      "issues issues";
+    grid-template-rows: auto;
+  }
+  .viewer {
+    position: relative;
+    top: 0;
+    height: 70dvh;
+  }
+}
+@media (max-width: 720px) {
+  .keys {
+    display: none; /* keyboard shortcuts don't apply on touch screens */
+  }
+  .workspace {
+    padding: var(--space-3);
+  }
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "viewer" "fields" "tape" "issues";
+  }
+  .actions {
+    margin-left: 0;
+    width: 100%;
+  }
+  .actions :global(.button) {
+    flex: 1;
+    justify-content: center;
+  }
+}

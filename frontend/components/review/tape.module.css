@@ -1,0 +1,111 @@
+/* The signature element: a narrow adding-machine strip. Amounts first, right-aligned in
+   tabular figures, the operator in its own gutter, a torn edge top and bottom. */
+.wrap {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}
+.title {
+  font-size: var(--text-sm);
+  font-weight: 620;
+  color: var(--graphite);
+}
+.tape {
+  --edge: 6px;
+  position: relative;
+  background: var(--sheet);
+  padding: calc(var(--space-3) + var(--edge)) 0 calc(var(--space-2) + var(--edge));
+  /* torn edges: small half-circles cut out of the top and bottom */
+  mask:
+    radial-gradient(circle at 6px 0, transparent 3.5px, #000 4px) top / 12px var(--edge) repeat-x,
+    radial-gradient(circle at 6px 100%, transparent 3.5px, #000 4px) bottom / 12px var(--edge)
+    repeat-x,
+    linear-gradient(#000 0 0) center / 100% calc(100% - 2 * var(--edge)) no-repeat;
+  filter: drop-shadow(0 1px 1.5px rgb(29 36 48 / 0.12));
+}
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.row {
+  display: grid;
+  grid-template-columns: 1.25rem 7.5rem 1fr 1.25rem;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  width: 100%;
+  padding: 3px var(--space-3) 3px var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.row:disabled {
+  cursor: default;
+}
+.row:hover:not(:disabled) {
+  background: var(--paper);
+}
+.row[data-selected] {
+  background: var(--evidence);
+}
+.row[data-tone="error"] {
+  color: var(--discrepancy);
+  font-weight: 620;
+}
+.op {
+  color: var(--graphite);
+  text-align: center;
+  font-weight: 600;
+}
+.amount {
+  text-align: right;
+  white-space: nowrap;
+}
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--graphite);
+  font-size: var(--text-sm);
+}
+.row[data-tone="error"] .label {
+  color: inherit;
+}
+.mark {
+  display: flex;
+  justify-content: center;
+}
+.mark[data-mark="tick"] {
+  color: var(--reconciled);
+}
+.mark[data-mark="cross"] {
+  color: var(--discrepancy);
+}
+.rule {
+  margin: 4px var(--space-3) 4px calc(1.25rem + var(--space-2) + var(--space-2));
+  width: 7.5rem;
+  border-top: 1px dashed var(--control);
+}
+.double {
+  margin: 4px var(--space-3) 4px calc(1.25rem + var(--space-2) + var(--space-2));
+  width: 7.5rem;
+  height: 4px;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+}
+.foot {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3) 0;
+  border-top: 1px dashed var(--rule);
+  color: var(--graphite);
+  font-size: var(--text-xs);
+}
+.tape[data-balanced="true"] .foot {
+  color: var(--reconciled);
+}
+.tape[data-balanced="false"] .foot {
+  color: var(--discrepancy);
+}
