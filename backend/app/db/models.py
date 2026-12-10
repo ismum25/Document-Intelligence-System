@@ -164,6 +164,7 @@ class Invoice(Base):
     input_tokens: Mapped[int | None]
     output_tokens: Mapped[int | None]
     version: Mapped[int] = mapped_column(server_default=sql_text("1"))
+    run_no: Mapped[int] = mapped_column(server_default=sql_text("1"))
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = _created_at()
 
@@ -255,3 +256,20 @@ class SearchChunk(Base):
         TSVECTOR, Computed("to_tsvector('simple'::regconfig, content)", persisted=True)
     )
     embedding: Mapped[Any] = mapped_column(Vector(EMBEDDING_DIM))
+
+
+def current_invoice() -> Any:
+    """Condition: the invoice belongs to its document's current processing run.
+
+    Reprocessing never deletes invoices (the app role can't: corrections would cascade), so a
+    run that finds fewer segments leaves older rows behind; every reader filters with this.
+    """
+    from sqlalchemy import select
+
+    # correlate(Invoice) only: queries that also join documents must not swallow its FROM.
+    return Invoice.run_no == (
+        select(Document.run_no)
+        .where(Document.id == Invoice.document_id)
+        .correlate(Invoice)
+        .scalar_subquery()
+    )
