@@ -11,6 +11,13 @@
 		protocols h1 h2
 		# A Host header that doesn't match the TLS SNI gets 421, not our site.
 		strict_sni_host on
+		# Slow-loris guard. read_body bounds the slowest 500 MB upload (~0.8 MB/s); no write
+		# timeout, because SSE responses stay open.
+		timeouts {
+			read_header 10s
+			read_body 10m
+			idle 2m
+		}
 	}
 }
 
@@ -45,6 +52,14 @@ http:// {
 		path /api/v1/documents
 	}
 	handle @upload {
+		# Cheap edge filter: no session cookie, no upload. The API still authenticates (and
+		# reads the body only after auth, CSRF, limits and quotas pass); this just refuses
+		# anonymous bulk bodies before they are proxied. `close` drops the unread body.
+		@anonymous not header Cookie *__Host-session=*
+		header @anonymous Content-Type application/problem+json
+		respond @anonymous `{"title":"Unauthorized","status":401,"code":"UNAUTHENTICATED","detail":"Not signed in"}` 401 {
+			close
+		}
 		request_body {
 			max_size 500MB
 		}
