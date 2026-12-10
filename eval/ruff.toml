@@ -1,0 +1,6 @@
+# Eval tooling: the backend rules, with room for long report strings.
+extend = "../backend/pyproject.toml"
+line-length = 130
+
+[lint.per-file-ignores]
+"*.py" = ["E501"]
