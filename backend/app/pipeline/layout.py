@@ -110,6 +110,18 @@ def layout_json(
     }
 
 
+def strip_document_tags(text: str) -> str:
+    """Remove `<document` / `</document` so text can't open or close the prompt's data tags.
+
+    Repeated until stable: one pass turns `<<documentdocument` into `<document`.
+    """
+    while True:
+        stripped = _DOC_TAG.sub("", text)
+        if stripped == text:
+            return text
+        text = stripped
+
+
 def render_for_llm(pages: Sequence[tuple[int, Sequence[str]]]) -> str:
     """`=== page N ===` blocks with a line id per line, for the extraction prompt.
 
@@ -120,7 +132,7 @@ def render_for_llm(pages: Sequence[tuple[int, Sequence[str]]]) -> str:
     for page_no, lines in pages:
         out.append(f"=== page {page_no} ===")
         for i, text in enumerate(lines, start=1):
-            out.append(f"[p{page_no}.l{i}] {_DOC_TAG.sub('', text)}")
+            out.append(f"[p{page_no}.l{i}] {strip_document_tags(text)}")
     return "\n".join(out)
 
 

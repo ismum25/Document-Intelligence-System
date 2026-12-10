@@ -86,9 +86,8 @@ def classify_page(page: pymupdf.Page) -> Literal["digital", "scanned"]:
     return "digital" if is_digital_text(page.get_text("text")) else "scanned"
 
 
-def extract_words(page: pymupdf.Page) -> list[Word]:
-    """Words with boxes in VIEW_DPI pixel space, so they line up with the viewer image."""
-    scale = VIEW_DPI / 72
+def extract_words(page: pymupdf.Page, scale: float = VIEW_DPI / 72) -> list[Word]:
+    """Words with boxes in viewer pixel space (`scale` = viewer pixels per PDF point)."""
     return [
         Word(text=w[4], x0=w[0] * scale, y0=w[1] * scale, x1=w[2] * scale, y1=w[3] * scale)
         for w in page.get_text("words")
@@ -96,14 +95,18 @@ def extract_words(page: pymupdf.Page) -> list[Word]:
     ]
 
 
-def render_page(page: pymupdf.Page, dpi: int) -> Image.Image:
-    """Render to RGB at `dpi`, lowering the DPI if the pixel count would pass the cap."""
+def render_page(
+    page: pymupdf.Page, dpi: int, max_pixels: int = MAX_RENDER_PIXELS, *, gray: bool = False
+) -> Image.Image:
+    """Render at `dpi` (RGB, or greyscale for OCR: a third of the memory), lowering the DPI if
+    the pixel count would pass `max_pixels`."""
     width_in, height_in = page.rect.width / 72, page.rect.height / 72
     pixels = width_in * height_in * dpi * dpi
-    if pixels > MAX_RENDER_PIXELS:
-        dpi = max(1, math.floor(dpi * math.sqrt(MAX_RENDER_PIXELS / pixels)))
-    pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB, alpha=False, annots=False)
-    return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+    if pixels > max_pixels:
+        dpi = max(1, math.floor(dpi * math.sqrt(max_pixels / pixels)))
+    colorspace = pymupdf.csGRAY if gray else pymupdf.csRGB
+    pix = page.get_pixmap(dpi=dpi, colorspace=colorspace, alpha=False, annots=False)
+    return Image.frombytes("L" if gray else "RGB", (pix.width, pix.height), pix.samples)
 
 
 def viewer_size(page: pymupdf.Page) -> tuple[int, int]:

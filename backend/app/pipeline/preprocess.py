@@ -18,6 +18,9 @@ from numpy.typing import NDArray
 
 Gray = NDArray[np.uint8]
 MAX_SKEW_DEG = 15.0
+# Every step that can grow an image is capped on its output, not just its input. 16 MP keeps
+# A3 at ~290 DPI; measured: a 40 MP page pushed the 768 MiB dev worker to its limit in OCR.
+MAX_OCR_PIXELS = 16_000_000
 
 
 def _u8(array: Any) -> Gray:
@@ -31,13 +34,23 @@ def to_gray(image: NDArray[np.uint8]) -> Gray:
     return _u8(cv2.cvtColor(image, cv2.COLOR_RGB2GRAY))
 
 
-def upscale_if_small(gray: Gray, min_width: int = 1500) -> Gray:
-    """Small scans OCR badly; enlarge to `min_width` (at most 3x)."""
+def fit_pixels(gray: Gray, max_pixels: int = MAX_OCR_PIXELS) -> Gray:
+    """Scale down so width x height stays within `max_pixels` (very large or very long images)."""
     height, width = gray.shape
-    if width >= min_width:
+    if width * height <= max_pixels:
         return gray
-    factor = min(3.0, min_width / width)
-    size = (round(width * factor), round(height * factor))
+    factor = (max_pixels / (width * height)) ** 0.5
+    size = (max(1, int(width * factor)), max(1, int(height * factor)))
+    return _u8(cv2.resize(gray, size, interpolation=cv2.INTER_AREA))
+
+
+def upscale_if_small(gray: Gray, min_width: int = 1500, max_pixels: int = MAX_OCR_PIXELS) -> Gray:
+    """Small scans OCR badly; enlarge to `min_width` (at most 3x, never past `max_pixels`)."""
+    height, width = gray.shape
+    factor = min(3.0, min_width / width, (max_pixels / (width * height)) ** 0.5)
+    if factor <= 1.0:
+        return gray
+    size = (int(width * factor), int(height * factor))
     return _u8(cv2.resize(gray, size, interpolation=cv2.INTER_CUBIC))
 
 
@@ -87,8 +100,8 @@ def binarize(gray: Gray) -> Gray:
 
 
 def normalize_geometry(image: NDArray[np.uint8]) -> Gray:
-    """Grey, upscaled if small, deskewed. The viewer image is derived from this."""
-    return deskew(upscale_if_small(to_gray(image)))
+    """Grey, size-capped, upscaled if small, deskewed. The viewer image is derived from this."""
+    return deskew(upscale_if_small(fit_pixels(to_gray(image))))
 
 
 PROFILES: dict[str, list[Callable[[Gray], Gray]]] = {

@@ -14,6 +14,7 @@ from app.pipeline.filetype import rejected
 MAX_IMAGE_PIXELS = 60_000_000
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS  # Pillow refuses decompression bombs past this
 VIEWER_MAX_WIDTH = 1600
+VIEWER_MAX_PIXELS = 8_000_000  # e.g. 1600 x 5000; a page image never needs more
 
 
 def _open(path: Path) -> Image.Image:
@@ -39,8 +40,9 @@ def count_pages(path: Path, max_pages: int) -> int:
     return frames
 
 
-def load_page(path: Path, index: int) -> Image.Image:
-    """Frame `index` (0-based), EXIF-rotated, as RGB. Every frame gets the pixel check."""
+def load_page(path: Path, index: int, mode: str = "RGB") -> Image.Image:
+    """Frame `index` (0-based), EXIF-rotated, in `mode` (OCR asks for "L": a third of the
+    memory of RGB). Every frame gets the pixel check."""
     with _open(path) as img:
         try:
             img.seek(index)
@@ -50,7 +52,7 @@ def load_page(path: Path, index: int) -> Image.Image:
         except (EOFError, OSError, ValueError) as exc:
             raise rejected(ErrorCode.CORRUPT_FILE, "The image couldn't be decoded") from exc
         frame = ImageOps.exif_transpose(img) or img
-        return frame.convert("RGB")
+        return frame.convert(mode)
 
 
 def save_viewer_png(image: Image.Image) -> bytes:
