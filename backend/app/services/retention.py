@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import utcnow
 from app.db.models import Document, Page, ProcessingEvent
-from app.storage import Storage
+from app.storage import LocalStorage, Storage
 
 log = structlog.get_logger(__name__)
 
@@ -66,8 +66,11 @@ def purge_document_files(session: Session, storage: Storage, document_id: UUID) 
 
     Commits. Returns `(deleted, kept_shared)`. Extracted results and history are kept.
     """
-    doc = session.get(Document, document_id)
-    if doc is None or doc.file_purged_at is not None:
+    # FOR UPDATE: a concurrent reprocess (which also locks the row) can't start on a file that is
+    # being deleted, and in-flight documents are never purged.
+    doc = session.get(Document, document_id, with_for_update=True, populate_existing=True)
+    if doc is None or doc.file_purged_at is not None or doc.status in ("queued", "processing"):
+        session.rollback()
         return 0, 0
     keys = {
         k for k in session.scalars(select(Page.image_key).where(Page.document_id == doc.id)) if k
@@ -111,5 +114,6 @@ def purge_older_than(session: Session, storage: Storage, days: int) -> int:
     session.commit()
     for document_id in ids:
         purge_document_files(session, storage, document_id)
-    log.info("retention.done", older_than_days=days, documents=len(ids))
+    swept = storage.sweep_tmp() if isinstance(storage, LocalStorage) else 0
+    log.info("retention.done", older_than_days=days, documents=len(ids), tmp_swept=swept)
     return len(ids)

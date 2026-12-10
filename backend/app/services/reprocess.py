@@ -5,7 +5,7 @@ from __future__ import annotations
 from uuid import UUID
 
 import structlog
-from sqlalchemy import exists, select
+from sqlalchemy import exists, select, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, ErrorCode
@@ -16,21 +16,35 @@ log = structlog.get_logger(__name__)
 
 
 def reset_for_reprocess(
-    session: Session, document_id: UUID, user_id: UUID | None, *, is_admin: bool, force: bool
+    session: Session,
+    document_id: UUID,
+    user_id: UUID | None,
+    *,
+    is_admin: bool,
+    force: bool,
+    stale_processing: bool = False,
 ) -> Document:
     """Queue a new run of `document_id` (commits); the caller enqueues ingestion afterwards.
 
     Reviewers may reprocess finished or failed documents. If people already approved,
     rejected or corrected its invoices, only an admin with `force` may (results get replaced).
+    `stale_processing` (admin CLI recovery) also accepts a document stuck in queued/processing.
+    The row is locked FOR UPDATE: concurrent requests serialise, and in-flight page writes
+    (which hold FOR SHARE) finish first. On refusal the caller's transaction (and the lock) is
+    left to the caller, which rolls back or closes it.
     """
-    doc = session.get(Document, document_id)
+    doc = session.get(Document, document_id, with_for_update=True, populate_existing=True)
     if doc is None:
         raise AppError(ErrorCode.NOT_FOUND, 404, "Document not found")
-    if doc.status in ("queued", "processing"):
+    if doc.status in ("queued", "processing") and not stale_processing:
         raise AppError(ErrorCode.VERSION_CONFLICT, 409, "The document is already being processed")
     if doc.storage_key is None or doc.file_purged_at is not None:
         raise AppError(ErrorCode.VALIDATION_FAILED, 409, "The original file is no longer stored")
-    invoices = list(session.scalars(select(Invoice).where(Invoice.document_id == doc.id)))
+    invoices = list(
+        session.scalars(
+            select(Invoice).where(Invoice.document_id == doc.id, Invoice.run_no == doc.run_no)
+        )
+    )
     human_work = any(i.review_status in ("approved", "rejected") for i in invoices) or bool(
         session.scalar(
             select(
@@ -68,9 +82,15 @@ def reset_for_reprocess(
             },
         )
     )
-    doc.status, doc.stage, doc.pages_done, doc.page_count = "queued", None, 0, None
-    doc.segment_count = doc.error_code = doc.error_detail = doc.completed_at = None
-    doc.run_no += 1
+    session.execute(
+        update(Document)
+        .where(Document.id == doc.id)
+        .values(
+            status="queued", stage=None, pages_done=0, page_count=None, segment_count=None,
+            error_code=None, error_detail=None, completed_at=None, run_no=Document.run_no + 1,
+        )
+    )  # fmt: skip
     session.commit()
+    session.refresh(doc)
     log.info("document.reprocess_queued", document_id=str(doc.id), run_no=doc.run_no, forced=force)
     return doc

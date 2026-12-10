@@ -64,21 +64,32 @@ def publish(
     document_id: UUID,
     *,
     recount_pages: bool = False,
+    run_no: int | None = None,
     **changes: Any,
-) -> dict[str, Any]:
-    """Apply `changes` (status, stage, page_count, error_code, ...) and notify subscribers."""
+) -> dict[str, Any] | None:
+    """Apply `changes` (status, stage, page_count, error_code, ...) and notify subscribers.
+
+    With `run_no`, nothing happens (None is returned) if the document has moved on to another
+    processing run, so a stale task can't overwrite or fail the current one.
+    """
     values = dict(changes)
     if recount_pages:
-        run_no = select(Document.run_no).where(Document.id == document_id).scalar_subquery()
+        current_run = select(Document.run_no).where(Document.id == document_id).scalar_subquery()
         values["pages_done"] = (
             select(func.count())
-            .where(Page.document_id == document_id, Page.run_no == run_no)
+            .where(Page.document_id == document_id, Page.run_no == current_run)
             .scalar_subquery()
         )
+    conditions = [Document.id == document_id]
+    if run_no is not None:
+        conditions.append(Document.run_no == run_no)
     doc = session.execute(
-        update(Document).where(Document.id == document_id).values(**values).returning(Document)
-    ).scalar_one()
+        update(Document).where(*conditions).values(**values).returning(Document)
+    ).scalar_one_or_none()
     session.commit()
+    if doc is None:
+        log.info("progress.stale_run_ignored", run_no=run_no)
+        return None
     event = event_of(doc)
     important = bool({"status", "stage", "error_code"} & changes.keys())
     if important or redis.set(f"progress:throttle:{document_id}", 1, px=THROTTLE_MS, nx=True):

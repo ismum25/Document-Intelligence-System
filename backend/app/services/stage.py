@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 from uuid import UUID
 
 import structlog
@@ -13,14 +14,25 @@ from app.db.models import Document, Page
 log = structlog.get_logger(__name__)
 
 
-def advance(session: Session, document_id: UUID, from_stage: str | None, to_stage: str) -> bool:
-    """Move the document from `from_stage` to `to_stage`. Only one concurrent caller can win."""
+def advance(
+    session: Session,
+    document_id: UUID,
+    from_stage: str | None,
+    to_stage: str,
+    *,
+    run_no: int | None = None,
+    **values: Any,
+) -> bool:
+    """Move the document from `from_stage` to `to_stage` (plus `values`, in the same update).
+
+    Only one concurrent caller can win; with `run_no`, a task from an older run never wins.
+    """
     current = Document.stage.is_(None) if from_stage is None else Document.stage == from_stage
+    conditions = [Document.id == document_id, current]
+    if run_no is not None:
+        conditions.append(Document.run_no == run_no)
     won = session.execute(
-        update(Document)
-        .where(Document.id == document_id, current)
-        .values(stage=to_stage)
-        .returning(Document.id)
+        update(Document).where(*conditions).values(stage=to_stage, **values).returning(Document.id)
     ).first()
     session.commit()
     if won:
