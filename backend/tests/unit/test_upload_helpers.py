@@ -1,11 +1,12 @@
 import socket
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 
 from app.api.routes.documents import content_disposition
+from app.core.config import Settings
 from app.core.errors import AppError
 from app.services.uploads import sanitize_filename, scan_with_clamav
 from app.workers.celery_app import TASK_QUEUES, celery_app
@@ -81,7 +82,12 @@ def test_clamav_clean_infected_and_down(
     assert exc.value.http_status == 503
 
 
-def test_celery_is_json_only_and_routed(make_settings: object) -> None:
+def test_celery_is_json_only_and_routed(
+    make_settings: Callable[..., Settings], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.workers import celery_app as celery_module
+
+    monkeypatch.setattr(celery_module, "get_settings", make_settings)  # no .env needed locally
     conf = celery_app.conf
     assert conf.task_serializer == "json" and conf.accept_content == ["json"]
     assert conf.result_serializer == "json"

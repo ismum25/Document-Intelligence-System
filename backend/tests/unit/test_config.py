@@ -141,3 +141,8 @@ def test_unset_env_means_production(monkeypatch: pytest.MonkeyPatch) -> None:
         Settings()
     monkeypatch.setenv("SESSION_SECRET", GOOD_SECRET)
     assert Settings().env == "production"
+
+
+def test_test_env_defaults_to_the_fake_llm(make_settings: Make) -> None:
+    assert make_settings(env="test").llm_providers == ["fake"]
+    assert make_settings(env="test", llm_providers=["gemini"]).llm_providers == ["gemini"]
