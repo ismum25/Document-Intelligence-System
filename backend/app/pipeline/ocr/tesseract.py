@@ -20,7 +20,8 @@ class TesseractEngine:
     name = "tesseract"
 
     def recognize(self, image: NDArray[np.uint8]) -> OcrResult:
-        """One `image_to_data` call; an OCR timeout yields an empty result, not a crash."""
+        """One `image_to_data` call. Only a timeout yields an empty result (a page that can't be
+        read in time); any other Tesseract error (missing language data, bad input) raises."""
         try:
             data = pytesseract.image_to_data(
                 image,
@@ -29,7 +30,11 @@ class TesseractEngine:
                 output_type=pytesseract.Output.DICT,
                 timeout=TIMEOUT_S,
             )
-        except RuntimeError:  # pytesseract raises RuntimeError on its timeout
+        except pytesseract.TesseractError:
+            raise
+        except RuntimeError as exc:  # pytesseract's timeout is a bare RuntimeError
+            if "timeout" not in str(exc).lower():
+                raise
             log.warning("ocr.timeout", engine=self.name, timeout_s=TIMEOUT_S)
             return OcrResult(lines=[])
         groups: dict[tuple[int, int, int], list[int]] = defaultdict(list)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib.util
+import shutil
 import time
 from dataclasses import dataclass
 from functools import cache
@@ -43,6 +45,14 @@ class OcrEngine(Protocol):
     name: str
 
     def recognize(self, image: NDArray[np.uint8]) -> OcrResult: ...
+
+
+def ensure_engine_available(name: str) -> None:
+    """Fail fast (worker start) when OCR_ENGINE names an engine this image doesn't contain."""
+    if name == "paddle" and importlib.util.find_spec("paddleocr") is None:
+        raise RuntimeError("OCR_ENGINE=paddle needs an image built with WITH_PADDLE=1")
+    if name == "tesseract" and shutil.which("tesseract") is None:
+        raise RuntimeError("OCR_ENGINE=tesseract but the tesseract binary is missing")
 
 
 @cache
