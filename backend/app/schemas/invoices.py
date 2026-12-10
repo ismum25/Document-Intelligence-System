@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.db.models import Invoice, LineItem, ValidationIssue
 
@@ -66,6 +66,10 @@ class InvoiceOut(BaseModel):
     review_status: str
     provider: str | None
     model: str | None
+    prompt_version: str | None
+    prompt_hash: str | None
+    input_tokens: int | None
+    output_tokens: int | None
     version: int
     extraction: dict[str, Any]
     line_items: list[LineItemOut]
@@ -118,6 +122,10 @@ def invoice_out(
         review_status=invoice.review_status,
         provider=invoice.provider,
         model=invoice.model,
+        prompt_version=invoice.prompt_version,
+        prompt_hash=invoice.prompt_hash,
+        input_tokens=invoice.input_tokens,
+        output_tokens=invoice.output_tokens,
         version=invoice.version,
         extraction=invoice.extraction,
         line_items=[
@@ -148,7 +156,52 @@ def invoice_out(
     )
 
 
+class PageInfo(BaseModel):
+    """What the viewer needs per page: image size (evidence boxes are in these pixels)."""
+
+    page_no: int
+    source: str
+    sheet_name: str | None
+    width: int | None
+    height: int | None
+    ocr_confidence: float | None
+    has_image: bool
+
+
 class ResultsOut(BaseModel):
     document_id: UUID
     status: str
+    pages: list[PageInfo]
     invoices: list[InvoiceOut]
+
+
+# --- requests -----------------------------------------------------------------------------
+
+# The only paths a correction may touch: mass assignment (review_status, document_id, ...)
+# fails validation before any code runs.
+FIELD_PATH = (
+    r"^(invoice_number|invoice_date|supplier_name|customer_name|subtotal|tax|total|currency"
+    r"|line_items\[\d{1,3}\]\.(description|quantity|unit_price|amount))$"
+)
+
+
+class Change(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    field_path: Annotated[str, StringConstraints(pattern=FIELD_PATH, max_length=40)]
+    value: Annotated[str, StringConstraints(max_length=500)] | None
+
+
+class CorrectionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: Annotated[int, Field(ge=1)]
+    changes: Annotated[list[Change], Field(min_length=1, max_length=50)]
+
+
+class DecisionIn(BaseModel):
+    """Approve or reject the invoice as the reviewer saw it (`version`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Annotated[int, Field(ge=1)]
