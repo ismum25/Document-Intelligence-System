@@ -1,0 +1,75 @@
+import type { InvoiceOut } from "@/lib/api/client";
+
+export function invoice(overrides: Partial<InvoiceOut> = {}): InvoiceOut {
+  return {
+    id: "11111111-1111-7111-8111-111111111111",
+    segment_no: 0,
+    page_start: 1,
+    page_end: 1,
+    sheet_row: null,
+    invoice_number: "INV-20931",
+    invoice_date: "2026-02-27",
+    supplier_name: "Acme Supplies Inc.",
+    customer_name: "Litware LLC",
+    subtotal: "200.0000",
+    tax: "40.0000",
+    total: "260.0000",
+    currency: "USD",
+    review_status: "needs_review",
+    provider: "gemini",
+    model: "gemini-3.8-flash",
+    prompt_version: "v1",
+    prompt_hash: "0".repeat(64),
+    input_tokens: 1500,
+    output_tokens: 400,
+    version: 1,
+    extraction: {
+      total: {
+        value: "260.00",
+        evidence: { page: 1, text: "TOTAL USD 260.00" },
+        confidence: "high",
+      },
+      _meta: { boxes: { total: { page: 1, bbox: [10, 20, 110, 40] } }, grounding: [] },
+    },
+    line_items: [
+      {
+        position: 0,
+        description: "Widgets",
+        quantity: "10.0000",
+        unit_price: "12.0000",
+        amount: "120.0000",
+        page_no: 1,
+      },
+      {
+        position: 1,
+        description: "Gadgets",
+        quantity: "4.0000",
+        unit_price: "20.0000",
+        amount: "80.0000",
+        page_no: 1,
+      },
+    ],
+    issues: [
+      {
+        id: 1,
+        rule_code: "TOTAL_MISMATCH",
+        severity: "error",
+        field: "total",
+        message: "Subtotal + tax = 240.00, but the printed total is 260.00.",
+        expected: "240.00",
+        actual: "260.00",
+        related_invoice_id: null,
+      },
+    ],
+    tape: {
+      lines_total: "200.0000",
+      subtotal: "200.0000",
+      tax: "40.0000",
+      computed_total: "240.0000",
+      total: "260.0000",
+      lines_vs_subtotal: "0.0000",
+      total_difference: "-20.0000",
+    },
+    ...overrides,
+  };
+}
