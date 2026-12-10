@@ -1,0 +1,75 @@
+.page {
+  padding: var(--space-6) var(--space-5);
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+.head {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.filters {
+  display: flex;
+  gap: var(--space-3);
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th {
+  text-align: left;
+  font-weight: 560;
+  font-size: var(--text-sm);
+  color: var(--graphite);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+  position: sticky;
+  top: var(--bar-height);
+}
+.table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+/* Long lists: rows off screen skip layout and paint. */
+.row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 49px;
+}
+.row:hover {
+  background: var(--sheet);
+}
+.file {
+  display: grid;
+  gap: 2px;
+}
+.file a {
+  font-weight: 560;
+  text-decoration: none;
+}
+.file a:hover {
+  text-decoration: underline;
+}
+.kind,
+.detail {
+  color: var(--graphite);
+  font-size: var(--text-sm);
+}
+.detail {
+  display: block;
+  max-width: 60ch;
+}
+.right {
+  text-align: right;
+}
+.skeleton {
+  height: 18px;
+}
+.empty {
+  color: var(--graphite);
+}
