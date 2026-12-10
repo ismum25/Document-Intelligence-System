@@ -19,10 +19,15 @@ from app.core.logging import configure_logging
 
 log = structlog.get_logger(__name__)
 
-# Queues: cpu (ingest, page ranges, OCR, sheets); io (LLM calls, phase 3); default (the rest).
+# Queues: cpu (ingest, page ranges, OCR, sheets); io (everything that calls an LLM, the only
+# pool with internet egress); default (validation, indexing, finalize, retention).
 TASK_QUEUES: dict[str, str] = {
     "ingest_document": "cpu",
     "process_page_range": "cpu",
+    "segment_document": "io",
+    "extract_segment": "io",
+    "validate_document": "default",
+    "index_document": "default",
     "finalize_document": "default",
     "purge_originals": "default",
 }
@@ -81,7 +86,25 @@ def _setup_logging(**_: Any) -> None:
     logging.getLogger("celery.app.trace").setLevel(logging.WARNING)
 
 
-def enqueue(task_name: str, *args: str | int) -> None:
-    """Send a task by name to its queue (blocking I/O: call from a thread in async code)."""
-    celery_app.send_task(task_name, args=list(args), queue=TASK_QUEUES[task_name])
+@signals.worker_init.connect
+def _check_ocr_engine(**_: Any) -> None:
+    # A misconfigured OCR engine stops the worker at start instead of failing every scan later.
+    from app.pipeline.ocr.base import ensure_engine_available
+
+    try:
+        ensure_engine_available(get_settings().ocr_engine)
+    except RuntimeError as exc:
+        log.critical("worker.ocr_engine_unavailable", error=str(exc))
+        # Signal.send swallows Exception subclasses; SystemExit is not one, so it stops startup.
+        raise SystemExit(1) from exc
+
+
+def enqueue(task_name: str, *args: str | int, countdown: int | None = None) -> None:
+    """Send a task by name to its queue (blocking I/O: call from a thread in async code).
+
+    Keep `countdown` under the broker's visibility timeout (1 h): Redis redelivers longer ETAs.
+    """
+    celery_app.send_task(
+        task_name, args=list(args), queue=TASK_QUEUES[task_name], countdown=countdown
+    )
     log.debug("task.enqueued", task=task_name, queue=TASK_QUEUES[task_name])
