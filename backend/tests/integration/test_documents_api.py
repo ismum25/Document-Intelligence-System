@@ -72,7 +72,8 @@ async def test_upload_needs_csrf_and_limits(reviewer: LoggedIn, app: FastAPI, re
     assert no_token.status_code == 403
     app.state.settings = app.state.settings.model_copy(update={"max_files_per_batch": 2})
     too_many = await _upload(reviewer, _files("invoice.png", "invoice.png", "invoice.png"))
-    assert too_many.status_code == 422
+    assert too_many.status_code == 400  # the multipart parser stops at max_files
+    assert too_many.json()["code"] == "VALIDATION_FAILED"
     app.state.settings = app.state.settings.model_copy(update={"max_queue_depth": 1})
     await redis.rpush("cpu", "a", "b")
     busy = await _upload(reviewer, _files("invoice.png"))
@@ -223,7 +224,7 @@ async def test_reprocess_rules(
     assert (
         r.status_code == 202 and r.json()["status"] == "queued" and r.json()["error_code"] is None
     )
-    assert sent_tasks == [("ingest_document", (str(failed.id),))]
+    assert sent_tasks == [("ingest_document", (str(failed.id), 2))]  # (id, new run_no)
     assert (await post(reviewer, failed.id)).status_code == 409  # already queued
 
     reviewed = await create_document(db, status="needs_review")
@@ -248,3 +249,93 @@ async def test_reprocess_rules(
 async def test_unknown_document_is_404(reviewer: LoggedIn, path: str) -> None:
     r = await reviewer.client.get(f"{DOCS}/00000000-0000-7000-8000-00000000abcd{path}")
     assert r.status_code == 404
+
+
+async def test_bad_zip_in_a_batch_fails_alone_without_orphans(
+    reviewer: LoggedIn, sent_tasks: Sent, db: AsyncSession, storage: LocalStorage
+) -> None:
+    """R2-5: an encrypted XLSX entry used to 500 the whole batch and orphan earlier objects."""
+    from tests.unit.test_resource_limits import _set_encrypted_flag
+
+    enc = storage.root / "tmp" / "enc-src.xlsx"
+    enc.write_bytes((FIXTURES / "workbook.xlsx").read_bytes() + b"")
+    _set_encrypted_flag(enc, "xl/workbook.xml")
+    good_csv = f"Invoice;Total\nINV-{id(enc)};1,00\n".encode()
+    r = await _upload(
+        reviewer,
+        [
+            ("files", ("good.csv", good_csv, "text/csv")),
+            ("files", ("enc.xlsx", enc.read_bytes(), "x")),
+        ],
+    )
+    enc.unlink()
+    assert r.status_code == 202
+    good, bad = r.json()["documents"]
+    assert (good["status"], bad["status"], bad["error_code"]) == (
+        "queued",
+        "failed",
+        "CORRUPT_FILE",
+    )
+    good_row = await db.get(Document, good["id"])
+    bad_row = await db.get(Document, bad["id"])
+    assert (
+        good_row is not None
+        and good_row.storage_key
+        and storage.path(good_row.storage_key).exists()
+    )
+    assert bad_row is not None and bad_row.file_purged_at is not None
+    assert bad_row.storage_key and not storage.path(bad_row.storage_key).exists()
+
+
+async def test_missing_stored_object_is_404_not_500(
+    reviewer: LoggedIn, db: AsyncSession, storage: LocalStorage
+) -> None:
+    """R2-14."""
+    obj = storage.save_stream(io.BytesIO(b"%PDF-1.7 soon gone"), 10**6)
+    doc = await create_document(db, storage_key=obj.key, sha256=obj.sha256)
+    db.add(Page(document_id=doc.id, page_no=1, source="ocr", text="x", image_key=obj.key))
+    await db.flush()
+    storage.delete(obj.key)
+    assert (await reviewer.client.get(f"{DOCS}/{doc.id}/file")).status_code == 404
+    assert (await reviewer.client.get(f"{DOCS}/{doc.id}/pages/1/image")).status_code == 404
+
+
+async def test_scanner_outage_fails_files_not_the_batch(
+    app: FastAPI, reviewer: LoggedIn, sent_tasks: Sent
+) -> None:
+    """R2-20: clamd down -> each file is recorded failed with a retry hint; the batch is 202."""
+    app.state.settings = app.state.settings.model_copy(update={"clamav_address": "127.0.0.1:1"})
+    r = await _upload(
+        reviewer, _files("digital_invoice.pdf", "invoice.png"), **{"Idempotency-Key": "scan-out-1"}
+    )
+    assert r.status_code == 202
+    docs = r.json()["documents"]
+    assert [(d["status"], d["error_code"]) for d in docs] == [("failed", "QUEUE_FULL")] * 2
+    assert "again" in docs[0]["error_detail"]
+    assert sent_tasks == []
+
+
+async def test_partial_batch_is_replayed_not_duplicated(
+    reviewer: LoggedIn, sent_tasks: Sent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R2-20: file 1 commits, file 2 crashes; a retry with the same key must not redo file 1."""
+    from app.services import uploads
+
+    real = uploads._check_file
+    calls = 0
+
+    async def flaky(*args: Any) -> tuple[str, str]:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("database went away")
+        return await real(*args)
+
+    monkeypatch.setattr(uploads, "_check_file", flaky)
+    files = _files("digital_invoice.pdf", "invoice.png")
+    first = await _upload(reviewer, files, **{"Idempotency-Key": "partial-batch-1"})
+    assert first.status_code == 500
+    retry = await _upload(reviewer, files, **{"Idempotency-Key": "partial-batch-1"})
+    assert retry.status_code == 202
+    assert [d["original_filename"] for d in retry.json()["documents"]] == ["digital_invoice.pdf"]
+    assert len(sent_tasks) == 1

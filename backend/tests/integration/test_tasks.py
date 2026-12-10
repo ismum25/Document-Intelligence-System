@@ -25,7 +25,7 @@ def _doc(session: Session, doc_id: Any) -> Document:
 def test_unexpected_error_is_generic_internal_error(
     stored_doc: Callable[..., StoredDoc], wsession: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def boom(*_: Any) -> None:
+    def boom(*_: Any, **__: Any) -> None:
         raise RuntimeError("Failing row contains (SECRET invoice text)")
 
     monkeypatch.setattr(ingest, "ingest_document", boom)
@@ -43,7 +43,7 @@ def test_transient_errors_retry_then_fail(
 ) -> None:
     calls = {"n": 0}
 
-    def db_down(*_: Any) -> None:
+    def db_down(*_: Any, **__: Any) -> None:
         calls["n"] += 1
         raise OperationalError("select 1", {}, Exception("connection refused"))
 
@@ -66,10 +66,25 @@ def test_poison_message_stops_after_repeated_deliveries(
     stored_doc: Callable[..., StoredDoc], wsession: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ran = {"n": 0}
-    monkeypatch.setattr(ingest, "ingest_document", lambda *_: ran.__setitem__("n", ran["n"] + 1))
+    monkeypatch.setattr(
+        ingest, "ingest_document", lambda *_, **__: ran.__setitem__("n", ran["n"] + 1)
+    )
     doc = stored_doc("digital_invoice.pdf")
     get_sync_redis().set("deliveries:poison-task-1", tasks.MAX_DELIVERIES)
     tasks.ingest_document.apply(args=[str(doc.id)], task_id="poison-task-1").get()
     assert ran["n"] == 0
     row = _doc(wsession, doc.id)
     assert (row.status, row.error_code) == ("failed", "CORRUPT_FILE")
+
+
+def test_worker_lost_jobs_are_closed_on_redelivery(
+    stored_doc: Callable[..., StoredDoc], wsession: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R2-13: a delivery killed mid-task left its jobs row 'running' forever."""
+    monkeypatch.setattr(ingest, "ingest_document", lambda *_, **__: None)
+    doc = stored_doc("digital_invoice.pdf")
+    first_job, _ = tasks._start_job(doc.id, "ingest", 1, "redelivered-task-1")  # worker dies here
+    tasks.ingest_document.apply(args=[str(doc.id)], task_id="redelivered-task-1").get()
+    wsession.expire_all()
+    lost = wsession.get(Job, first_job)
+    assert lost is not None and (lost.status, lost.error_code) == ("failed", "WORKER_LOST")

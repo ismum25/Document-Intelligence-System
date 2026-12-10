@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from typing import Any
 
 from redis.asyncio import Redis
@@ -85,7 +86,7 @@ async def test_progress_is_relayed_until_terminal(
         ("end", None, None),
     ]
     assert "INVOICE" not in r.text  # ids, counts and stage names only
-    assert int(await redis.get(f"sse:{reviewer.user.id}") or 0) == 0  # slot released
+    assert await redis.zcard(f"sse:{reviewer.user.id}") == 0  # slot released
 
 
 async def test_batch_stream_ends_when_every_document_is_terminal(
@@ -108,11 +109,78 @@ async def test_batch_stream_ends_when_every_document_is_terminal(
 
 async def test_stream_cap_and_auth(reviewer: LoggedIn, db: AsyncSession, redis: Redis) -> None:
     doc = await create_document(db, status="completed")
-    await redis.set(f"sse:{reviewer.user.id}", 5)
+    key = f"sse:{reviewer.user.id}"
+    await redis.zadd(key, {f"live-{i}": time.time() + 60 for i in range(5)})  # 5 open streams
     capped = await reviewer.client.get(f"{API}/documents/{doc.id}/events")
     assert capped.status_code == 429 and capped.json()["code"] == "RATE_LIMITED"
-    assert int(await redis.get(f"sse:{reviewer.user.id}") or 0) == 5
+    assert await redis.zcard(key) == 5  # the refused stream took nothing
     missing = await reviewer.client.get(
         f"{API}/documents/00000000-0000-7000-8000-000000000001/events"
     )
     assert missing.status_code == 404
+
+
+async def _open_then_disconnect(app: Any, path: str, cookie: str) -> int:
+    """Open an SSE stream, wait for its first bytes, then disconnect like a closed browser tab."""
+    gone = asyncio.Event()
+    first_bytes = asyncio.Event()
+    status = 0
+
+    async def receive() -> dict[str, Any]:
+        await gone.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: dict[str, Any]) -> None:
+        nonlocal status
+        if message["type"] == "http.response.start":
+            status = message["status"]
+        if message["type"] == "http.response.body" and message.get("body"):
+            first_bytes.set()
+
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET",
+        "scheme": "https", "path": path, "raw_path": path.encode(), "query_string": b"",
+        "root_path": "", "headers": [(b"host", b"localhost"), (b"cookie", cookie.encode())],
+        "client": ("127.0.0.1", 5001), "server": ("localhost", 443),
+    }  # fmt: skip
+    task = asyncio.create_task(app(scope, receive, send))
+    await asyncio.wait_for(first_bytes.wait(), timeout=5)
+    gone.set()
+    await asyncio.wait_for(task, timeout=5)
+    return status
+
+
+async def test_disconnected_streams_release_their_slots(
+    app: Any, reviewer: LoggedIn, db: AsyncSession, redis: Redis
+) -> None:
+    doc = await create_document(db, status="processing", stage="ocr")
+    cookie = f"__Host-session={reviewer.client.cookies['__Host-session']}"
+    for _ in range(6):  # one more than the cap: a leak would turn the 6th into a 429
+        assert await _open_then_disconnect(app, f"{API}/documents/{doc.id}/events", cookie) == 200
+    assert await redis.zcard(f"sse:{reviewer.user.id}") == 0
+
+
+async def test_unreleased_slots_expire(reviewer: LoggedIn, db: AsyncSession, redis: Redis) -> None:
+    doc = await create_document(db, status="completed")
+    key = f"sse:{reviewer.user.id}"
+    await redis.zadd(key, {f"dead-{i}": 1 for i in range(5)})  # leases that expired long ago
+    r = await reviewer.client.get(f"{API}/documents/{doc.id}/events")
+    assert r.status_code == 200
+    assert await redis.zcard(key) == 0
+
+
+async def test_long_streams_keep_counting_after_the_key_ttl(
+    reviewer: LoggedIn, db: AsyncSession, redis: Redis
+) -> None:
+    """R2-17: heartbeats refresh the set's TTL, so five long-lived streams still block a sixth."""
+    from app.api.routes.events import refresh_slot, slots_key
+
+    doc = await create_document(db, status="processing", stage="ocr")
+    key = slots_key(reviewer.user.id)
+    await redis.zadd(key, {f"live-{i}": 9e12 for i in range(5)})
+    await redis.delete(key)  # what the 120 s TTL did while the five streams were still open
+    for i in range(5):
+        await refresh_slot(redis, key, f"live-{i}")  # their next heartbeat
+    assert await redis.zcard(key) == 5 and await redis.ttl(key) > 0
+    r = await reviewer.client.get(f"{API}/documents/{doc.id}/events")
+    assert r.status_code == 429

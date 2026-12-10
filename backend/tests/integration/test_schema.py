@@ -208,14 +208,26 @@ async def test_updated_at_follows_updates(db: AsyncSession) -> None:
     doc = await create_document(db)
     invoice = await create_invoice(db, document_id=doc.id)
     old = datetime(2000, 1, 1, tzinfo=UTC)
-    # The trigger overwrites even an explicit value with now().
-    for table, row_id in (("documents", doc.id), ("invoices", invoice.id)):
+    for table, row_id, column in (
+        ("documents", doc.id, "pages_done"),
+        ("invoices", invoice.id, "tax"),
+    ):
+        # An explicit value is kept (backfills); any other update bumps updated_at to now().
         await db.execute(
             text(f"update {table} set updated_at = :t where id = :i"),  # noqa: S608 (constants)
             {"t": old, "i": row_id},
         )
-        updated = await db.scalar(
-            text(f"select updated_at from {table} where id = :i"),  # noqa: S608 (constants)
+        read_back = text(f"select updated_at from {table} where id = :i")  # noqa: S608
+        assert await db.scalar(read_back, {"i": row_id}) == old
+        await db.execute(
+            text(f"update {table} set {column} = {column} where id = :i"),  # noqa: S608 (constants)
             {"i": row_id},
         )
-        assert updated is not None and updated.year > 2000
+        bumped = await db.scalar(read_back, {"i": row_id})
+        assert bumped is not None and bumped.year > 2000
+
+
+async def test_postgres_logs_errors_tersely(db: AsyncSession) -> None:
+    """R2-6: DETAIL lines ("Failing row contains ...") would put page text in the server log."""
+    assert await db.scalar(text("show log_error_verbosity")) == "terse"
+    assert await db.scalar(text("show log_min_error_statement")) == "panic"  # no STATEMENT lines

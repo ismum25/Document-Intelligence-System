@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 from typer.testing import CliRunner
 
@@ -96,7 +96,7 @@ def test_cli_purge_and_reprocess(
     wsession.commit()
     result = CliRunner().invoke(cli.cli, ["reprocess", "--status", "failed"])
     assert result.exit_code == 0, result.output
-    assert ("ingest_document", (str(doc.id),)) in sent
+    assert ("ingest_document", (str(doc.id), 2)) in sent  # (id, new run_no)
     wsession.expire_all()
     assert wsession.get(Document, doc.id).status == "queued"  # type: ignore[union-attr]
 
@@ -107,3 +107,31 @@ def test_cli_purge_and_reprocess(
     assert wsession.get(Document, doc.id).file_purged_at is not None  # type: ignore[union-attr]
     bad = CliRunner().invoke(cli.cli, ["purge-originals", "--older-than", "soon"])
     assert bad.exit_code != 0
+
+
+def test_cli_recovers_only_stale_stuck_documents(
+    stored_doc: Callable[..., StoredDoc], wsession: Session, monkeypatch: Any
+) -> None:
+    """R2-7/R2-8: `reprocess --status queued|processing` leaves fresh backlog alone."""
+    sent: list[tuple[str, tuple[Any, ...]]] = []
+    monkeypatch.setattr(cli, "enqueue", lambda name, *args: sent.append((name, args)))
+    fresh = stored_doc("ledger.xls", kind="xls", mime="application/vnd.ms-excel")
+    stuck = stored_doc("ledger.xls", kind="xls", mime="application/vnd.ms-excel")
+    wsession.execute(
+        update(Document)
+        .where(Document.id.in_([fresh.id, stuck.id]))
+        .values(status="processing", stage="ocr")
+    )
+    wsession.commit()
+    wsession.execute(
+        text("update documents set updated_at = now() - interval '2 hours' where id = :i"),
+        {"i": stuck.id},
+    )  # an explicit updated_at is kept by the trigger
+    wsession.commit()
+    result = CliRunner().invoke(
+        cli.cli, ["reprocess", "--status", "processing", "--stale-minutes", "30"]
+    )
+    assert result.exit_code == 0, result.output
+    assert [args for _, args in sent] == [(str(stuck.id), 2)]
+    wsession.expire_all()
+    assert wsession.get(Document, fresh.id).status == "processing"  # type: ignore[union-attr]

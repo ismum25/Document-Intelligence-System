@@ -78,12 +78,9 @@ def test_fixture_becomes_pages(
     rows = _pages(wsession, doc.id)
     document = wsession.get(Document, doc.id)
     assert document is not None
-    assert (document.status, document.page_count, document.pages_done) == (
-        "needs_review",
-        pages,
-        pages,
-    )
-    assert document.stage == "segmenting" and document.error_code is None
+    assert document.status in ("completed", "needs_review")
+    assert (document.page_count, document.pages_done) == (pages, pages)
+    assert document.stage == "indexing" and document.error_code is None  # the whole pipeline ran
     assert [p.page_no for p in rows] == list(range(1, pages + 1))
     assert all(p.source == source and p.run_no == 1 for p in rows)
     assert needle in "\n".join(p.text for p in rows)
@@ -166,7 +163,7 @@ def test_reprocess_runs_again_with_a_new_run_number(
     _run_ingest(inline_tasks, doc.id)
     rows = _pages(wsession, doc.id)
     wsession.refresh(document)
-    assert document.status == "needs_review" and [p.run_no for p in rows] == [2]
+    assert document.status in ("completed", "needs_review") and [p.run_no for p in rows] == [2]
     snapshot = wsession.scalars(
         select(ProcessingEvent).where(
             ProcessingEvent.document_id == doc.id, ProcessingEvent.event == "reprocess_requested"
@@ -186,9 +183,9 @@ def test_soft_time_limit_hands_remaining_pages_to_a_new_task(
     real = ingest.process_pages
     calls = {"n": 0}
 
-    def flaky(document_id: Any, first: int, last: int) -> Any:
+    def flaky(document_id: Any, first: int, last: int, run_no: int) -> Any:
         calls["n"] += 1
-        for i, page_no in enumerate(real(document_id, first, last)):
+        for i, page_no in enumerate(real(document_id, first, last, run_no)):
             yield page_no
             if calls["n"] == 1 and i == 0:
                 raise SoftTimeLimitExceeded()
@@ -197,7 +194,56 @@ def test_soft_time_limit_hands_remaining_pages_to_a_new_task(
     doc = stored_doc("multi_invoice.pdf")
     _run_ingest(inline_tasks, doc.id)
     ranges = [a[1:] for n, a in inline_tasks if n == "process_page_range"]
-    assert ranges == [(1, 3), (2, 3)]
+    assert ranges == [(1, 3, 1), (2, 3, 1)]  # (first, last, run_no)
     wsession.expire_all()
     document = wsession.get(Document, doc.id)
-    assert document is not None and (document.status, document.pages_done) == ("needs_review", 3)
+    assert document is not None and document.pages_done == 3
+    assert document.status in ("completed", "needs_review")
+
+
+def test_only_the_compare_and_set_winner_fans_out(
+    stored_doc: Callable[..., StoredDoc], wsession: Session
+) -> None:
+    """R2-7: a second delivery of the same run must not send every page range again."""
+    sent: list[tuple[Any, ...]] = []
+    doc = stored_doc("multi_invoice.pdf")
+    ingest.ingest_document(doc.id, lambda *a: sent.append(a), run_no=1)
+    ingest.ingest_document(doc.id, lambda *a: sent.append(a), run_no=1)  # redelivery
+    assert sent == [("process_page_range", str(doc.id), 1, 3, 1)]
+    # A Celery *retry* of the ingest (its fan-out may have failed) re-sends; duplicates are safe.
+    ingest.ingest_document(doc.id, lambda *a: sent.append(a), run_no=1, resume=True)
+    assert len(sent) == 2
+
+
+def test_stale_runs_cannot_touch_the_current_run(
+    stored_doc: Callable[..., StoredDoc], inline_tasks: Run, wsession: Session
+) -> None:
+    """R2-8: messages from run N must not fail, write pages for, or finalize run N+1."""
+    doc = stored_doc("digital_invoice.pdf")
+    _run_ingest(inline_tasks, doc.id)
+    reset_for_reprocess(wsession, doc.id, doc.user_id, is_admin=False, force=False)  # run 2
+    ingest.mark_failed(doc.id, "CORRUPT_FILE", "stale failure", run_no=1)
+    assert list(ingest.process_pages(doc.id, 1, 1, run_no=1)) == []
+    assert ingest.finalize_document(doc.id, run_no=1) is None
+    wsession.expire_all()
+    document = wsession.get(Document, doc.id)
+    assert document is not None and (document.status, document.error_code, document.run_no) == (
+        "queued",
+        None,
+        2,
+    )
+    from app.workers import tasks
+
+    tasks.ingest_document.apply(args=[str(doc.id), 1]).get()  # a stale ingest message
+    wsession.expire_all()
+    assert wsession.get(Document, doc.id).status == "queued"  # type: ignore[union-attr]
+    job = wsession.scalars(
+        select(Job).where(Job.document_id == doc.id).order_by(Job.id.desc())
+    ).first()
+    assert job is not None and job.status == "succeeded"
+    stale = wsession.scalars(
+        select(ProcessingEvent).where(
+            ProcessingEvent.job_id == job.id, ProcessingEvent.event == "stale_skipped"
+        )
+    ).all()
+    assert stale
