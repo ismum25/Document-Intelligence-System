@@ -244,6 +244,7 @@ def stored_doc(wsession: Session, storage: LocalStorage) -> Callable[..., Stored
 def inline_tasks(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, tuple[Any, ...]]]:
     """Run enqueued Celery tasks synchronously, in order; returns the (name, args) log."""
     from app.api.routes import documents as documents_routes
+    from app.api.routes import jobs as jobs_routes
     from app.services import uploads
     from app.workers import tasks
 
@@ -265,7 +266,7 @@ def inline_tasks(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, tuple[Any, 
         finally:
             running = False
 
-    for module in (tasks, uploads, documents_routes):
+    for module in (tasks, uploads, documents_routes, jobs_routes):
         monkeypatch.setattr(module, "enqueue", run)
     return sent
 
@@ -274,6 +275,7 @@ def inline_tasks(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, tuple[Any, 
 def sent_tasks(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, tuple[Any, ...]]]:
     """Record enqueued tasks without running them (API tests)."""
     from app.api.routes import documents as documents_routes
+    from app.api.routes import jobs as jobs_routes
     from app.services import uploads
 
     sent: list[tuple[str, tuple[Any, ...]]] = []
@@ -281,6 +283,6 @@ def sent_tasks(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, tuple[Any, ..
     def record(name: str, *args: Any) -> None:
         sent.append((name, args))
 
-    for module in (uploads, documents_routes):
+    for module in (uploads, documents_routes, jobs_routes):
         monkeypatch.setattr(module, "enqueue", record)
     return sent
