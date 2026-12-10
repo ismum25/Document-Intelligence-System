@@ -1,0 +1,92 @@
+.drop {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  border: 1.5px dashed var(--control);
+  border-radius: var(--radius);
+  background: var(--sheet);
+  transition:
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
+}
+.drop[data-over] {
+  border-color: var(--ink);
+  background: var(--shade);
+}
+.drop:focus-within {
+  border-color: var(--ink);
+}
+.dropIcon {
+  color: var(--graphite);
+}
+.dropTitle {
+  font-size: var(--text-lg);
+  font-weight: 620;
+}
+.dropHint {
+  color: var(--graphite);
+  margin-bottom: var(--space-2);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th {
+  text-align: left;
+  font-weight: 560;
+  font-size: var(--text-sm);
+  color: var(--graphite);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--rule);
+}
+.table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--rule);
+  vertical-align: middle;
+  height: 48px;
+}
+.name {
+  font-weight: 540;
+  max-width: 36ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.actions {
+  text-align: right;
+  width: 1%;
+  white-space: nowrap;
+}
+.uploading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.bar {
+  display: block;
+  width: 120px;
+  height: 4px;
+  background: var(--shade);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transform-origin: left;
+  transition: transform 200ms var(--ease-out);
+}
+.failed {
+  display: grid;
+  gap: 2px;
+}
+.detail {
+  color: var(--graphite);
+  font-size: var(--text-sm);
+}
+.error {
+  color: var(--discrepancy);
+}
