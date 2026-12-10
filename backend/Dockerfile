@@ -45,7 +45,9 @@ PY
 
 # --- runtime -----------------------------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS runtime
+# Apply Debian security updates released after the pinned base image was built.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
        tesseract-ocr tesseract-ocr-eng libmagic1 libgomp1 fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/* \
