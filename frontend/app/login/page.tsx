@@ -1,0 +1,23 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import styles from "./login.module.css";
+import { LoginForm } from "./login-form";
+
+export const metadata: Metadata = { title: "Sign in" };
+
+export default function LoginPage() {
+  return (
+    <main className={styles.page}>
+      <div className={styles.column}>
+        <p className={styles.brand}>DocIntel</p>
+        <h1 className={styles.title}>Sign in to review invoices</h1>
+        <Suspense>
+          <LoginForm />
+        </Suspense>
+        <p className={styles.note}>
+          Accounts are created by an administrator. Ask yours if you don't have one.
+        </p>
+      </div>
+    </main>
+  );
+}

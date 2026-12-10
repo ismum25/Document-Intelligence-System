@@ -1,0 +1,21 @@
+.page {
+  padding: var(--space-6) var(--space-5);
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+.page > * {
+  width: 100%;
+}
+.page > button {
+  width: auto;
+}
+.summary {
+  color: var(--graphite);
+}
+.list {
+  transition: opacity 150ms var(--ease-out);
+}
+.list[data-stale] {
+  opacity: 0.6;
+}
