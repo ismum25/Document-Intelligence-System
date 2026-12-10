@@ -1,0 +1,21 @@
+.page {
+  max-width: 1080px;
+  padding: var(--space-6) var(--space-5);
+  display: grid;
+  gap: var(--space-5);
+}
+.empty {
+  color: var(--graphite);
+  max-width: 65ch;
+}
+.refused {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  list-style: none;
+  border: 1px solid var(--needs-look);
+  border-radius: var(--radius);
+  background: var(--needs-look-wash);
+  color: var(--needs-look-ink);
+  display: grid;
+  gap: var(--space-1);
+}
