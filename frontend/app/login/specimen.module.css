@@ -1,0 +1,80 @@
+/* The sign-in specimen: a printed invoice on the desk beside the server's tape. */
+.specimen {
+  margin: 0;
+  display: grid;
+  gap: var(--space-4);
+  width: min(100%, 720px);
+}
+.desk {
+  display: grid;
+  grid-template-columns: minmax(17rem, 1fr) 19rem;
+  gap: var(--space-5);
+  align-items: start;
+}
+.sheet {
+  background: var(--sheet);
+  padding: var(--space-5) var(--space-5) var(--space-6);
+  box-shadow:
+    0 1px 0 var(--rule),
+    0 8px 24px -12px rgb(29 36 48 / 0.18);
+  font-size: var(--text-sm);
+}
+.supplier {
+  font-weight: 700;
+  font-size: var(--text-md);
+}
+.meta {
+  margin-top: var(--space-1);
+  color: var(--graphite);
+}
+.lines {
+  width: 100%;
+  margin-top: var(--space-5);
+  border-collapse: collapse;
+}
+.lines td {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--shade);
+}
+.lines tfoot td {
+  border-bottom: 0;
+  padding-top: 6px;
+}
+.lines td:last-child {
+  text-align: right;
+}
+.lines tfoot tr:first-child td {
+  border-top: 1px solid var(--rule);
+}
+.lines tfoot tr.total td {
+  font-weight: 700;
+  border-top: 1px solid var(--ink);
+}
+/* A printed value: the evidence box appears when it is the one being traced. */
+.value {
+  padding: 1px 4px;
+  margin: -1px -4px;
+  border-radius: 2px;
+  outline: 1.5px dashed transparent;
+  transition:
+    background-color 220ms var(--ease-out),
+    outline-color 220ms var(--ease-out);
+  cursor: default;
+}
+.value[data-active] {
+  background: var(--evidence);
+  outline-color: var(--evidence-edge);
+}
+.tape {
+  padding-top: var(--space-2);
+}
+.caption {
+  color: var(--graphite);
+  font-size: var(--text-sm);
+  max-width: 52ch;
+}
+@media (prefers-reduced-motion: reduce) {
+  .value {
+    transition: none;
+  }
+}

@@ -43,12 +43,17 @@ export function buildTape(invoice: InvoiceOut): Row[] {
       select: null,
       op: "",
       amount: tape.lines_total,
-      label: "Lines",
-      mark: null,
+      // Till receipts price lines with tax included: then the lines match the printed total.
+      label: tape.lines_include_tax ? "Lines incl. tax = total" : "Lines",
+      mark: tape.lines_include_tax ? "tick" : null,
     });
   }
   const linesMatch: Mark =
-    tape.lines_vs_subtotal === null ? null : isZero(tape.lines_vs_subtotal) ? "tick" : "cross";
+    tape.lines_vs_subtotal === null || tape.lines_include_tax
+      ? null
+      : isZero(tape.lines_vs_subtotal)
+        ? "tick"
+        : "cross";
   rows.push({
     kind: "entry",
     key: "subtotal",
@@ -124,10 +129,12 @@ export function ReconciliationTape({
   invoice,
   selected,
   onSelect,
+  onPreview,
 }: {
   invoice: InvoiceOut;
   selected: string | null;
   onSelect: (key: string) => void;
+  onPreview?: (key: string | null) => void;
 }) {
   const rows = buildTape(invoice);
   const balanced = !rows.some((r) => r.kind === "entry" && r.mark === "cross");
@@ -153,6 +160,8 @@ export function ReconciliationTape({
                   data-selected={(row.select && row.select === selected) || undefined}
                   disabled={!row.select}
                   onClick={() => row.select && onSelect(row.select)}
+                  onPointerEnter={() => row.select && onPreview?.(row.select)}
+                  onPointerLeave={() => onPreview?.(null)}
                 >
                   <span className={styles.op} aria-hidden="true">
                     {row.op}

@@ -63,6 +63,7 @@ export function FieldList({
   onSelect,
   onEdit,
   onSave,
+  onPreview,
 }: {
   invoice: InvoiceOut;
   selected: string | null;
@@ -70,6 +71,7 @@ export function FieldList({
   onSelect: (field: string) => void;
   onEdit: (field: string | null) => void;
   onSave: (path: string, value: string | null) => void;
+  onPreview?: (field: string | null) => void;
 }) {
   return (
     <section className={styles.fields} aria-label="Extracted fields">
@@ -103,6 +105,8 @@ export function FieldList({
                     type="button"
                     className={styles.fieldButton}
                     onClick={() => onSelect(field)}
+                    onPointerEnter={() => onPreview?.(field)}
+                    onPointerLeave={() => onPreview?.(null)}
                     aria-current={selected === field ? "true" : undefined}
                   >
                     <span className={styles.fieldLabel}>{FIELD_LABEL[field]}</span>

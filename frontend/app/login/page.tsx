@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Logo } from "@/components/ui/Logo";
 import styles from "./login.module.css";
 import { LoginForm } from "./login-form";
+import { Specimen } from "./specimen";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -20,6 +21,9 @@ export default function LoginPage() {
         <p className={styles.note}>
           Accounts are created by an administrator. Ask yours if you don't have one.
         </p>
+      </div>
+      <div className={styles.aside}>
+        <Specimen />
       </div>
     </main>
   );

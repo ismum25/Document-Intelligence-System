@@ -99,6 +99,7 @@ export function ReviewWorkspace({ documentId }: { documentId: string }) {
     invoices[0];
 
   const [selected, setSelected] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [page, setPage] = useState<number | null>(null);
   const [notice, setNotice] = useState<{ text: string; reload?: boolean; force?: boolean } | null>(
@@ -428,6 +429,7 @@ export function ReviewWorkspace({ documentId }: { documentId: string }) {
           onPage={setPage}
           boxes={invoice ? evidenceBoxes(invoice) : []}
           selected={selected}
+          preview={preview}
         />
         {invoice ? (
           <>
@@ -438,8 +440,14 @@ export function ReviewWorkspace({ documentId }: { documentId: string }) {
               onSelect={select}
               onEdit={setEditing}
               onSave={(path, value) => correct.mutate({ invoice, path, value })}
+              onPreview={setPreview}
             />
-            <ReconciliationTape invoice={invoice} selected={selected} onSelect={select} />
+            <ReconciliationTape
+              invoice={invoice}
+              selected={selected}
+              onSelect={select}
+              onPreview={setPreview}
+            />
             <IssueList issues={invoice.issues} onSelect={select} />
           </>
         ) : results.isPending ? (

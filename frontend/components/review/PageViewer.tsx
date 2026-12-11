@@ -25,6 +25,7 @@ export function PageViewer({
   onPage,
   boxes,
   selected,
+  preview = null,
 }: {
   documentId: string;
   fileName: string;
@@ -33,6 +34,7 @@ export function PageViewer({
   onPage: (page: number) => void;
   boxes: Box[];
   selected: string | null;
+  preview?: string | null; // hovered field: shown, not scrolled to
 }) {
   const [zoom, setZoom] = useState(1);
   const [loaded, setLoaded] = useState<number | null>(null);
@@ -152,7 +154,13 @@ export function PageViewer({
                       width={x1 - x0 + 2 * PAD}
                       height={y1 - y0 + 2 * PAD}
                       rx={2}
-                      className={active ? styles.boxActive : styles.box}
+                      className={
+                        active
+                          ? styles.boxActive
+                          : box.key === preview
+                            ? styles.boxPreview
+                            : styles.box
+                      }
                     />
                   );
                 })}

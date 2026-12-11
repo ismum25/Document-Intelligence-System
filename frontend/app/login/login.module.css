@@ -1,8 +1,22 @@
 .page {
   min-height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
+  gap: var(--space-7);
   padding: var(--space-6);
+}
+.aside {
+  display: none;
+}
+@media (min-width: 1040px) {
+  .page {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .aside {
+    display: block;
+    justify-self: center;
+  }
 }
 .column {
   width: min(100%, 360px);
