@@ -147,8 +147,8 @@ held-out ones.
 **Two reports: model accuracy and the pipeline.** `eval/report.md` scores real models; with a
 free-tier key it covers 20 invoices. `eval/pipeline/report.md` runs all 66 labelled files with
 the offline extractor, which costs nothing, to measure what doesn't depend on the model: file
-handling, OCR, splitting, failure codes, success and failure rates and speed. Its extraction and
-rule scores reflect the regex stand-in and are not quoted as model or rule quality.
+handling, OCR, splitting, failure codes, success and failure rates and speed. The report leaves
+out extraction, rule and cost figures for such a run: they would describe the regex stand-in.
 
 **The ~1,000-page stress file is opt-in** (`make dataset STRESS=1`): it measures throughput,
 not accuracy, and takes long on one dev worker.

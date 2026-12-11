@@ -57,4 +57,4 @@ PyMuPDF Story instead of WeasyPrint; OpenCV degradation instead of augraphy; the
 - The full synthetic set (66 files) and the real split's 10-page PDF need more than a free-tier key allows in a day (20 requests per model): rerun `make eval` and `make eval SPLIT=real` on a paid key, or after the quota resets.
 - The real split is receipts only; real digital B2B invoices are still missing.
 - `gemini-3.6-flash` and `gemini-3.1-flash-lite` have no `LLM_PRICE_TABLE` entry, so the report can't price this run (the free tier cost nothing).
-- Walkthrough: `docs/walkthrough/walkthrough.mp4` (H.264, plays on GitHub, Windows, macOS and iOS) with `poster.png`. The committed take was recorded on the eval database; `make walkthrough` re-records it task by task on an empty demo stack (about 16 LLM calls, so after the free-tier quota resets or on a paid key).
+- Walkthrough: `docs/walkthrough/walkthrough.mp4` (H.264) with `preview.gif`, the autoplaying 3x preview at the top of the README. Recorded with `make walkthrough` on an empty demo stack, task by task, with `meta/muse-ember-1.1:free` through OpenRouter (the free Gemini quota was used up); about 16 LLM calls.
