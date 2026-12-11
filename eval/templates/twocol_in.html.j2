@@ -1,0 +1,12 @@
+<h1>Tax Invoice</h1>
+<p><b>From:</b> {{ supplier.name }}, {{ supplier.address }}</p>
+<p><b>Billed to:</b> {{ customer.name }}, {{ customer.address }}</p>
+<p>Invoice No: {{ number }} &nbsp; Invoice Date: {{ date }}</p>
+<table>
+  <tr style="background:#eee"><th>SKU</th><th>Particulars</th><th class="right">Qty</th><th class="right">Rate</th><th class="right">Amount</th></tr>
+  {% for l in lines %}<tr><td>SKU-{{ 100 + loop.index }}</td><td>{{ l.description }}</td><td class="right">{{ l.quantity }}</td><td class="right">{{ l.unit_price }}</td><td class="right">{{ l.amount }}</td></tr>
+  {% endfor %}
+</table>
+<p class="right">Taxable value: ₹{{ subtotal }}<br>
+{% if tax %}GST {{ tax_rate }}%: ₹{{ tax }}<br>{% endif %}
+<b>Grand Total: ₹{{ total }} {{ currency }}</b></p>

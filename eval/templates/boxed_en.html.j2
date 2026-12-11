@@ -1,0 +1,17 @@
+<h1>{{ supplier.name }}</h1>
+<p class="muted">{{ supplier.address }}</p>
+<table style="border:1px solid #333"><tr>
+  <td>INVOICE NO.<br><b>{{ number }}</b></td>
+  <td>DATE<br><b>{{ date }}</b></td>
+  <td>CUSTOMER<br><b>{{ customer.name }}</b></td>
+</tr></table>
+<table>
+  <tr style="background:#ddd"><th>Description</th><th class="right">Units</th><th class="right">Rate</th><th class="right">Line total</th></tr>
+  {% for l in lines %}<tr><td>{{ l.description }}</td><td class="right">{{ l.quantity }}</td><td class="right">{{ l.unit_price }}</td><td class="right">{{ l.amount }}</td></tr>
+  {% endfor %}
+</table>
+<table style="width:50%; margin-left:50%; border:2px solid #333">
+  <tr><td>SUBTOTAL</td><td class="right">{{ subtotal }}</td></tr>
+  {% if tax %}<tr><td>VAT {{ tax_rate }}%</td><td class="right">{{ tax }}</td></tr>{% endif %}
+  <tr><td><b>TOTAL ({{ currency }})</b></td><td class="right"><b>{{ total }}</b></td></tr>
+</table>

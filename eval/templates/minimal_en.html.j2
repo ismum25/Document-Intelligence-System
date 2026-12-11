@@ -1,0 +1,8 @@
+<p><b>{{ supplier.name }}</b></p>
+<p>Bill # {{ number }}<br>{{ date }}</p>
+<p>For: {{ customer.name }}</p>
+{% for l in lines %}<p>{{ l.description }} — {{ l.quantity }} x {{ symbol }}{{ l.unit_price }} = {{ symbol }}{{ l.amount }}</p>
+{% endfor %}
+<p>Subtotal {{ symbol }}{{ subtotal }}</p>
+{% if tax %}<p>Tax ({{ tax_rate }}%) {{ symbol }}{{ tax }}</p>{% endif %}
+<p><b>Total due {{ symbol }}{{ total }}</b></p>

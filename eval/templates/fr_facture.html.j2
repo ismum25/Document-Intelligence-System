@@ -1,0 +1,13 @@
+<table><tr>
+  <td><h1>Facture</h1>Facture n° {{ number }}<br>Date : {{ date }}</td>
+  <td class="right"><b>{{ supplier.name }}</b><br>{{ supplier.address }}</td>
+</tr></table>
+<p>Client : <b>{{ customer.name }}</b><br>{{ customer.address }}</p>
+<table>
+  <tr style="border-bottom:1px solid #333"><th>Désignation</th><th class="right">Qté</th><th class="right">Prix unitaire</th><th class="right">Montant HT</th></tr>
+  {% for l in lines %}<tr><td>{{ l.description }}</td><td class="right">{{ l.quantity }}</td><td class="right">{{ l.unit_price }}</td><td class="right">{{ l.amount }}</td></tr>
+  {% endfor %}
+</table>
+<p class="right">Total HT : {{ subtotal }} €<br>
+{% if tax %}TVA {{ tax_rate }} % : {{ tax }} €<br>{% endif %}
+<b>Total TTC : {{ total }} €</b></p>

@@ -1,0 +1,16 @@
+<table><tr>
+  <td><b>{{ supplier.name }}</b><br>{{ supplier.address }}</td>
+  <td class="right"><h1>INVOICE</h1>Invoice # {{ number }}<br>Date: {{ date }}</td>
+</tr></table>
+<p>Bill to: <b>{{ customer.name }}</b><br>{{ customer.address }}</p>
+<table>
+  <tr style="background:#eee"><th>Description</th><th class="right">Qty</th><th class="right">Unit price</th><th class="right">Amount</th></tr>
+  {% for l in lines %}<tr><td>{{ l.description }}</td><td class="right">{{ l.quantity }}</td><td class="right">{{ l.unit_price }}</td><td class="right">{{ l.amount }}</td></tr>
+  {% endfor %}
+</table>
+<table style="width:45%; margin-left:55%">
+  <tr><td>Subtotal</td><td class="right">{{ subtotal }}</td></tr>
+  {% if tax %}<tr><td>Sales tax {{ tax_rate }}%</td><td class="right">{{ tax }}</td></tr>{% endif %}
+  <tr><td><b>Total {{ currency }}</b></td><td class="right"><b>{{ total }}</b></td></tr>
+</table>
+<p class="muted">Payment due within 30 days. Thank you for your business.</p>

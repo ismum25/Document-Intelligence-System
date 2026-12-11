@@ -1,0 +1,12 @@
+<h1>{{ supplier.name }}</h1>
+<p class="muted">{{ supplier.address }}</p>
+<p><b>Invoice number:</b> {{ number }}<br><b>Invoice date:</b> {{ date }}</p>
+<p><b>To:</b> {{ customer.name }}, {{ customer.address }}</p>
+<table>
+  <tr style="border-bottom:1px solid #999"><th>Item</th><th class="right">Quantity</th><th class="right">Price</th><th class="right">Net</th></tr>
+  {% for l in lines %}<tr><td>{{ l.description }}</td><td class="right">{{ l.quantity }}</td><td class="right">{{ l.unit_price }}</td><td class="right">{{ l.amount }}</td></tr>
+  {% endfor %}
+</table>
+<p class="right">Net amount: {{ subtotal }}<br>
+{% if tax %}VAT at {{ tax_rate }}%: {{ tax }}<br>{% endif %}
+<b>Amount due: {{ symbol }}{{ total }}</b></p>

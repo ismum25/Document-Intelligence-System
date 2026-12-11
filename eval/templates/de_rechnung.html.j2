@@ -1,0 +1,14 @@
+<p class="muted">{{ supplier.name }} · {{ supplier.address }}</p>
+<p>{{ customer.name }}<br>{{ customer.address }}</p>
+<h1>Rechnung</h1>
+<p>Rechnung Nr. {{ number }}<br>Datum: {{ date }}</p>
+<table>
+  <tr style="background:#eee"><th>Pos.</th><th>Bezeichnung</th><th class="right">Menge</th><th class="right">Einzelpreis</th><th class="right">Betrag</th></tr>
+  {% for l in lines %}<tr><td>{{ loop.index }}</td><td>{{ l.description }}</td><td class="right">{{ l.quantity }}</td><td class="right">{{ l.unit_price }}</td><td class="right">{{ l.amount }}</td></tr>
+  {% endfor %}
+</table>
+<table style="width:62%; margin-left:38%">
+  <tr><td>Zwischensumme</td><td class="right">{{ subtotal }} €</td></tr>
+  {% if tax %}<tr><td>MwSt. {{ tax_rate }} %</td><td class="right">{{ tax }} €</td></tr>{% endif %}
+  <tr><td><b>Gesamtbetrag</b></td><td class="right"><b>{{ total }} €</b></td></tr>
+</table>

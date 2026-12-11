@@ -1,0 +1,12 @@
+<p><b>{{ supplier.name }}</b><br>{{ supplier.address }}</p>
+<h1>Счёт № {{ number }}</h1>
+<p>от {{ date }}</p>
+<p>Покупатель: {{ customer.name }}</p>
+<table>
+  <tr style="background:#eee"><th>Наименование</th><th class="right">Кол-во</th><th class="right">Цена</th><th class="right">Сумма</th></tr>
+  {% for l in lines %}<tr><td>{{ l.description }}</td><td class="right">{{ l.quantity }}</td><td class="right">{{ l.unit_price }}</td><td class="right">{{ l.amount }}</td></tr>
+  {% endfor %}
+</table>
+<p class="right">Итого без НДС: {{ subtotal }} ₽<br>
+{% if tax %}НДС {{ tax_rate }}%: {{ tax }} ₽<br>{% endif %}
+<b>Всего к оплате: {{ total }} ₽ ({{ currency }})</b></p>
