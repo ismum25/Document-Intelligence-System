@@ -1,249 +1,216 @@
 # DocIntel
 
-AI document intelligence for invoices. Upload PDFs, scans, phone photos and Excel/CSV ledgers;
-DocIntel reads every page (text layer or OCR), splits batches into single invoices, extracts the
-fields with an LLM that must quote where each value is printed, checks the arithmetic, duplicates
-and ledger reconciliation with deterministic rules, and sends anything doubtful to a reviewer who
-sees the source page next to the fields. Everything is searchable by keyword and meaning, through
-a REST API and a web interface.
+AI document intelligence for invoices. Upload PDFs, scans, photos and Excel/CSV ledgers; DocIntel
+reads every page, extracts the invoice fields with an LLM that must quote where each value is
+printed, checks the sums, duplicates and ledgers with fixed rules, and sends anything doubtful to
+a reviewer. Everything is searchable through a REST API and a web interface.
 
-[![Walkthrough: a real receipt photo reviewed with its evidence and the reconciliation tape](docs/walkthrough/poster.png)](docs/walkthrough/walkthrough.mp4)
+[![DocIntel walkthrough (3x speed). Click for the full video with captions.](docs/walkthrough/preview.gif)](docs/walkthrough/walkthrough.mp4)
 
-**▶ [Watch the walkthrough](docs/walkthrough/walkthrough.mp4)**: the working application on a live
-stack with a real Gemini model, captioned by task of the brief (what each part shows is
-[listed below](#walkthrough)).
+**▶ [Full walkthrough with captions](docs/walkthrough/walkthrough.mp4)** (2 min): every task of the
+brief on a fresh stack, with a real vision LLM (`meta/muse-ember-1.1` through OpenRouter).
 
-## What DocIntel does, and the evidence
+## What it does
 
-| Brief | What DocIntel does | Evidence |
+| Brief | DocIntel | Evidence |
 |---|---|---|
-| 1. Document processing | PDF, JPG, PNG, TIFF, XLSX, XLS and CSV in one upload (up to 500 MB each, 50 per batch). Text layer for digital PDFs, Tesseract OCR for scans and photos, calamine for XLSX/XLS (every sheet; cached values, formulas never run) and encoding detection for CSV. Multi-invoice PDFs are split into invoices. Damaged, encrypted, empty and disguised files fail with a plain reason without stopping the batch. | 120 tests ([below](#automated-tests)); 61 of 61 valid files processed and 5 of 5 broken files failed correctly in the [pipeline run](eval/pipeline/report.md) |
-| 2. AI extraction | Gemini with JSON-schema output for invoice number, date, supplier, customer, subtotal, tax, total, currency and line items. Every value must quote text that is found on its page, or it is flagged; values that aren't printed stay empty. Scanned pages go to the model with their images. Versioned prompts; the prompt hash is stored on every invoice. | 77 tests; 96.2% field accuracy on real receipt photos, 100% on held-out invoices, 0% hallucination on held-out ([report](eval/report.md)) |
-| 3. Data validation | Missing fields, unusable amounts and dates, line maths, lines vs subtotal, subtotal + tax vs total, unusual tax rates. **PDF↔PDF**: same file, same invoice (supplier + number), near-duplicates, copies that disagree. **PDF↔Excel**: each invoice matched to its ledger row (total, date, currency). Anything doubtful is flagged for manual review. | 21 rule tests plus the extraction and API tests that run the rules |
-| 4. Backend API | REST API ([below](#api)) for uploads, processing status, live progress (SSE), results, search, corrections, approval and failed-job reprocessing. OCR and AI run in Celery background workers (CPU, I/O and default queues on Redis). | 65 API tests |
-| 5. Database and search | PostgreSQL 18 with pgvector: documents, page text, invoices, line items, validation issues, corrections and processing history ([schema](docs/schema.md)). Hybrid search in one query: keyword (`tsvector`) and semantic (HNSW over local `bge-small` embeddings) fused with RRF, plus filters. | Schema and search tests |
-| 6. Frontend | Next.js 16: multi-file upload, live progress with page preview, review with evidence boxes and the reconciliation tape, validation issues, inline correction with audit, approve or reject, search, overview. | 20 Vitest and 6 Playwright end-to-end tests |
-| 7. Testing and evaluation | 495 automated tests, all passing; evaluation on a labelled dataset with accuracy, processing time, success and failure rates. | [Numbers below](#testing-and-evaluation) |
-| Reliability | Retries with backoff, a circuit breaker per provider, Gemini → optional second Gemini model → OpenRouter, per-document and daily spend caps, idempotent uploads, reprocessing as numbered runs. | Router tests, [architecture](docs/architecture.md) |
-| Security | Admin-created accounts only, argon2id, server-side sessions in a `__Host-` cookie, CSRF token and Origin checks, nonce CSP, file sniffing and decompression-bomb limits, prompt-injection containment, no document text in logs. | 9 security suites, [threat model](docs/security.md) |
+| 1. Document processing | PDF, JPG, PNG, TIFF, XLSX, XLS, CSV in one upload. Text layer for digital PDFs, Tesseract OCR for scans and photos, every spreadsheet sheet. Multi-invoice PDFs are split. Damaged, encrypted and empty files fail with a reason; the batch carries on. | 120 tests; 61 of 61 valid files processed, 5 of 5 broken files failed correctly |
+| 2. AI extraction | Invoice number, date, supplier, customer, subtotal, tax, total, currency and line items as JSON. Every value must quote text found on its page; values that aren't printed stay empty. | 77 tests; 96.2% field accuracy on real receipt photos, 100% on held-out invoices |
+| 3. Validation | Missing fields, bad amounts and dates, line maths, subtotal + tax vs total. **PDF↔PDF**: duplicate files, duplicate and near-duplicate invoices. **PDF↔Excel**: each invoice checked against its ledger row. Doubtful records go to review. | 21 rule tests |
+| 4. Backend API | REST API for upload, status, live progress, results, search, corrections and reprocessing; OCR and AI run in background workers (Celery, Redis). | 65 API tests |
+| 5. Database and search | PostgreSQL with pgvector: documents, page text, invoices, issues, corrections, processing history. Keyword plus semantic search with filters. | [Schema](docs/schema.md) |
+| 6. Frontend | Next.js: upload, live progress, review with evidence on the page, inline correction, approve or reject, search, overview. | 23 component and 6 browser tests |
+| 7. Testing and evaluation | 498 automated tests and a labelled evaluation (below). | [Test results](docs/test-results/), [report](eval/report.md) |
+| Security | Admin-created accounts, server-side sessions, CSRF and Origin checks, strict CSP, upload limits, prompt-injection containment, no document text in logs. | 9 security test suites, [threat model](docs/security.md) |
 
-## Testing and evaluation
+## Results
 
-### Automated tests
+**Automated tests: 498 passing** (469 backend with 90% coverage, 23 frontend, 6 end-to-end).
 
-**495 tests, all passing**: 469 backend (90% line coverage), 20 frontend, 6 end-to-end. JUnit XML
-and coverage are in [`docs/test-results/`](docs/test-results/).
-
-| Area (as the brief lists them) | Tests | Where |
-|---|---|---|
-| Document processing: file types, PDF pages, splitting, pipeline stages, storage | 102 | `test_pipeline`, `test_filetype`, `test_pdf_images`, `test_segment`, `test_tasks`, `test_storage`, … |
-| OCR and image preparation | 9 | `test_ocr`, `test_preprocess_layout` (plus the scanned and photo cases in the pipeline tests) |
-| Spreadsheet parsing: XLSX, XLS, CSV encodings, sheets, ledgers | 9 | `test_spreadsheets` |
-| AI extraction: providers, fallback, grounding, normalisation, prompt injection, golden set | 77 | `test_extraction`, `test_router`, `test_grounding`, `test_normalize`, `test_injection`, `test_golden_mini` |
-| Validation: rules, duplicates, ledger reconciliation | 21 | `test_rules` |
-| API endpoints: uploads, status, events, results, review, search, auth | 65 | `test_documents_api`, `test_review_api`, `test_events`, `test_auth_flow`, `test_app` |
-| Failure scenarios and security: hostile and oversized uploads, limits, CSRF, sessions, access control, log redaction | 104 | `tests/security/*`, `test_resource_limits`, `test_security` |
-| Database schema, configuration, CLI, logging | 82 | `test_schema`, `test_config`, `test_cli`, `test_logging` |
-| Frontend components | 20 | Vitest |
-| End to end in a browser, through the real stack | 6 | Playwright |
-
-Across all areas, 151 backend test names describe a failure case: corrupt, encrypted or empty
-files, timeouts, retries, provider outages, limits and invalid input.
-
-### Evaluation on a labelled dataset
-
-| The brief asks for | Result |
+| Area | Tests |
 |---|---|
-| **Extraction accuracy** | **96.2%** of fields right on 10 real receipt photos (`gemini-3.6-flash`): invoice number, date, supplier, subtotal, tax and total 100%. **100%** on 10 held-out synthetic invoices (`gemini-3.1-flash-lite`). Line items F1 91.3% and 91.7%. Hallucination 0% on the held-out set. |
-| **Processing time** | Worker seconds per page (median) with the LLM: digital 6.7 s, scanned 13.7 s, photo 42.8 s. Without the LLM: digital 0.3 s, scanned 6.2 s, photo 1.0 s; 34.5 pages per minute on one development worker. |
-| **Document success rate** | **100%**: 20 of 20 documents in the model run; 61 of 61 valid files in the 66-file pipeline run. |
-| **Failure rate** | **0%** of valid files. The 5 deliberately broken files all failed with the right reason (corrupt ×2, empty, encrypted, unsupported type): 5 of 5. |
-| Invoice splitting | Page ranges right for 96.3% of invoices in the tuning split (which holds the multi-invoice PDFs) and 100% of the held-out split |
+| Document processing | 102 |
+| OCR and image preparation | 9 |
+| Spreadsheet parsing | 9 |
+| AI extraction | 77 |
+| Validation | 21 |
+| API endpoints | 65 |
+| Failure scenarios and security | 104 |
+| Database, configuration, CLI, logging | 82 |
+| Frontend components | 23 |
+| End to end in a browser | 6 |
 
-Two reports, both generated by `make eval`:
+**Evaluation on a labelled dataset:**
 
-- [`eval/report.md`](eval/report.md): model accuracy. Ten real receipt photos (Portuguese receipts
-  from Cruz and Castelli's public dataset, Zenodo 7213544, CC BY 4.0, labels checked against the
-  photos; see [`ATTRIBUTION.md`](eval/dataset/real-public/ATTRIBUTION.md)) and the ten synthetic
-  invoices held out from prompt tuning. The real receipts shaped prompt v2, so that score is a
-  tuning score; the held-out one is unbiased.
-- [`eval/pipeline/report.md`](eval/pipeline/report.md): the whole labelled set of 66 files (8
-  layouts in 5 languages; digital, scanned and photographed invoices; multi-invoice PDFs; XLSX,
-  XLS and CSV ledgers with planted mismatches; duplicates; broken files) through the pipeline
-  with the offline extractor. It measures file handling, OCR, splitting, failure handling and
-  speed; its extraction scores are the regex stand-in's, not a model's.
+| Measure | Result |
+|---|---|
+| Extraction accuracy | 96.2% on 10 real receipt photos (`gemini-3.6-flash`); 100% on 10 held-out invoices (`gemini-3.1-flash-lite`); line items F1 91% |
+| Processing time per page (median) | With the LLM: digital 6.7 s, scanned 13.7 s, photo 42.8 s. Without: 0.3 s, 6.2 s, 1.0 s |
+| Document success rate | 100% (20 of 20 in the model run; 61 of 61 valid files in the 66-file run) |
+| Failure rate | 0% of valid files; all 5 deliberately broken files failed with the right reason |
 
-Limits: the model run covers 20 invoices, because a free-tier Gemini key allows 20 requests per
-model per day. Accuracy on the ledger and duplicate cross-checks and the 10-page real PDF needs
-the full set on a paid key (`make eval`, about $1). A ~1,000-page file has not been measured with
-a model yet; it needs `LLM_MAX_TOKENS_PER_DOCUMENT` raised from 400,000 (about 70 invoices).
+Details: [model report](eval/report.md) and [66-file pipeline report](eval/pipeline/report.md).
+The model run covers 20 invoices because a free Gemini key allows 20 requests per model per day.
 
-## Run it
+## Set it up, step by step
 
-Requirements: Docker with Compose v2, `make`, `git` and Python 3. About 4 GB of memory for
-Docker.
+### Step 1: Install the requirements
+
+**Linux:** Docker Engine with Compose v2, `make`, `git`, Python 3.
+
+**macOS** (13 or later, 8 GB RAM):
+1. Install [Docker Desktop for Mac](https://www.docker.com/products/docker-desktop/) (*Apple chip*
+   or *Intel chip*), open it, and set *Settings → Resources → Memory* to at least 4 GB.
+2. In Terminal run `xcode-select --install` (installs `git`, `make` and Python 3).
+
+**Windows 10 or 11** (8 GB RAM):
+1. In PowerShell as administrator: `wsl --install -d Ubuntu`. Restart, open **Ubuntu** from the
+   Start menu and create a user.
+2. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/). In *Settings →
+   Resources → WSL integration* turn on **Ubuntu**, then *Apply & restart*.
+3. In the Ubuntu window: `sudo apt update && sudo apt install -y make git python3`.
+4. Run every command below in the Ubuntu window.
+
+Check: `docker --version && docker compose version` prints two versions.
+
+### Step 2: Start DocIntel
 
 ```bash
-git clone https://github.com/ismum25/Document-Intelligence-System.git docintel && cd docintel
-make up            # creates .env with random secrets on first run, builds, starts, waits until healthy
-make migrate       # database schema (as the migrator role)
-make create-admin  # prompts for an email and a password; there are no default accounts
+cd ~
+git clone https://github.com/ismum25/Document-Intelligence-System.git docintel
+cd docintel
+make up            # first run: creates .env and builds the images (several minutes)
+make migrate       # creates the database tables
+make create-admin  # asks for your email and a password
 ```
 
-Open **https://localhost** (Caddy's local certificate; accept the browser warning once) and sign
-in.
+On Windows, keep the folder in the Ubuntu home (`~`), not under `/mnt/c`.
 
-LLM keys: put `GEMINI_API_KEY` (and optionally `OPENROUTER_API_KEY`) in `.env`, then `make up`
-again. With a free-tier Gemini key, set `LLM_RPM={"gemini": 5}` to pace calls and
-`GEMINI_FALLBACK_MODEL` to a second Flash model, which has its own quota. Without keys, run the
-offline extractor (development only; production refuses it): `LLM_PROVIDERS='["fake"]' make up`.
+### Step 3: Sign in
 
-`make help` lists every command; `make logs` follows all services (also written to `./logs/`).
+Open **https://localhost**. The browser warns that the connection isn't private (the certificate
+is local): choose *Advanced → Continue* (Safari: *Show Details → visit this website*). Sign in
+with the account from step 2.
 
-### Windows 10/11
+### Step 4: Add an API key
 
-1. In PowerShell as administrator: `wsl --install -d Ubuntu`, then restart and create the Ubuntu
-   user when asked.
-2. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/). In *Settings →
-   General* keep "Use the WSL 2 based engine" on; in *Resources → WSL integration* turn Ubuntu on.
-3. In the Ubuntu terminal: `sudo apt update && sudo apt install -y make git python3`.
-4. Clone inside the Linux home folder (`cd ~`), not under `/mnt/c`, then run the commands above.
-5. Open **https://localhost** in Edge or Chrome.
+1. Get a key from [Google AI Studio](https://aistudio.google.com/apikey) (Gemini), or from
+   [OpenRouter](https://openrouter.ai/keys).
+2. Open `.env` (`nano .env`, or `open -e .env` on macOS) and set:
 
-### macOS
+   ```bash
+   GEMINI_API_KEY=your-key
+   GEMINI_MODEL=gemini-3.6-flash
+   GEMINI_FALLBACK_MODEL=gemini-3.5-flash
+   LLM_RPM={"gemini": 5, "gemini-fallback": 5}   # free key only; use {} on a paid key
+   ```
 
-1. Install [Docker Desktop for Mac](https://www.docker.com/products/docker-desktop/) and give it
-   at least 4 GB of memory (*Settings → Resources*).
-2. Install the command-line tools (`git`, `make`, Python 3): `xcode-select --install`.
-3. In Terminal, run the commands above and open **https://localhost**.
+   With OpenRouter instead: `LLM_PROVIDERS=["openrouter"]`, `OPENROUTER_API_KEY=your-key`,
+   `OPENROUTER_MODEL=meta/muse-ember-1.1:free` and `LLM_RPM={"openrouter": 12}`.
+3. Run `make up` again.
+4. Run `make test-live`: it sends one small extraction to each provider with a key and fails with
+   the reason if the key, billing or quota is wrong.
 
-The images are built for Intel and Apple Silicon alike.
+Without a key, `LLM_PROVIDERS='["fake"]' make up` runs an offline stand-in extractor (for trying
+the interface only).
 
-## Using it
+### Step 5: Try it
 
-- **Inbox:** drop files (PDF, JPG, PNG, TIFF, XLSX, XLS, CSV; up to 500 MB each, 50 per batch).
-  Each file shows live progress ("Reading pages 3 of 10", "Extracting fields") and ends in
-  *Done*, *Needs review* or *Failed* with the reason and a *Retry* button.
-- **Review:** the page image on the left with evidence boxes, the extracted fields with the text
-  they were read from, and the reconciliation tape: line items add up to the subtotal, plus tax,
-  equals the total, each line ticked or showing the exact difference. Click a field or a tape
-  line to see it on the page; edit inline; approve or reject. Keys: `j`/`k` move between fields,
-  `e` edits, `a` approves, `n` opens the next document to review.
-- **Search:** one box, three match modes (best match, exact words, similar meaning) and filters
-  for supplier, dates, amounts, currency and review status.
-- **Overview:** documents by status, throughput, the review backlog and why files failed.
+In **Inbox**, upload files from `backend/tests/fixtures/` (`digital_invoice.pdf`,
+`scanned_invoice.pdf`, `invoice.jpg`, `invoice_multipage.tiff`, `multi_invoice.pdf`,
+`workbook.xlsx`, `ledger.xls`, `ledger_cp1252.csv`, and `corrupt.pdf`, which fails on purpose) or
+the real receipts in `eval/dataset/real-public/pdfs/`. Each file ends in *Done*, *Needs review*
+or *Failed* with the reason. Open a file to see the fields, their evidence on the page and any
+issues; correct a value, approve it, then find it in **Search**.
+
+### Step 6: Run the tests and the evaluation
+
+```bash
+make test                                        # backend tests (no API key needed)
+make test-web                                    # frontend checks and tests
+E2E_EMAIL=you@example.com E2E_PASSWORD='...' make e2e   # browser tests against the running app
+
+export EVAL_EMAIL=you@example.com EVAL_PASSWORD='...'   # the account from step 2
+make dataset COUNT=40 SEED=9                     # the labelled set used above (66 files)
+make eval SPLIT=heldout                          # 10 invoices, about 12 model calls
+make eval SPLIT=real                             # 10 real receipts, about 25 model calls
+make eval                                        # all 66 files, about 85 calls (use a paid key)
+```
+
+Each evaluation writes `eval/report.md`. `make test-report` writes the test results to
+`docs/test-results/`.
+
+### If something goes wrong
+
+| You see | Fix |
+|---|---|
+| *AI configuration problem* on a file | The key, model name or billing was refused: fix `.env`, `make up`, then *Retry* |
+| *AI services unavailable* on a file | The provider is overloaded or out of quota (a free Gemini key resets at midnight Pacific time): wait or use a paid key, then *Retry* |
+| *AI budget used up* | Raise `LLM_DAILY_BUDGET_USD` in `.env`, then `make up` |
+| Files stay in *Extracting fields* for minutes | Normal on a free key (calls are paced) |
+| `make up` says port 443 is in use | Stop the other web server, then `make up` |
+| `docker: command not found` on Windows | Turn on Ubuntu in Docker Desktop's *WSL integration* |
+
+`make logs SERVICE=worker` shows what the workers are doing, `make reprocess` retries every
+failed file, and `make down` stops DocIntel (your data is kept).
+
+## Speed
+
+A free key is slow on purpose: calls are paced to a few per minute, capped at 20 per model per
+day, and the development stack runs one task at a time. The model run therefore took about
+105 s per document, while the pipeline alone processed 34.5 pages a minute.
+
+**Estimate for a 1,000-page scanned PDF** (about 500 invoices) on one machine with a paid key and
+the production workers (4 OCR processes, 8 parallel LLM calls):
+
+| Step | Time |
+|---|---|
+| OCR: 1,000 pages × 6.2 s ÷ 4 | about 26 min |
+| Extraction: 500 calls × about 8 s ÷ 8 | about 8 min |
+| Checks and search indexing | a few minutes |
+| **Total** | **about 35–40 min** (a digital PDF: about 15 min) |
+
+A second worker machine halves the OCR time. The LLM cost is about $2–4 for 500 invoices
+(about 5,500 tokens each). For files this large, set `LLM_MAX_TOKENS_PER_DOCUMENT=3000000`,
+raise `LLM_DAILY_BUDGET_USD` and set `LLM_RPM={}`. This is estimated from the measured per-page
+times, not measured on a 1,000-page file.
 
 ## API
 
-REST under `https://localhost/api/v1`, JSON in and out, errors as `application/problem+json`.
-Interactive docs are at **https://localhost/api/v1/docs** in development (turned off when
-`ENV=production`), with the schema at `/api/v1/openapi.json`; the frontend's typed client is
-generated from it ([`frontend/lib/api/schema.d.ts`](frontend/lib/api/schema.d.ts)).
-
-Authentication is a server-side session: `POST /auth/login` sets the `__Host-session` cookie and
-returns a `csrf_token`. Requests that change something also send `X-CSRF-Token: <token>` and
+REST under `https://localhost/api/v1`; interactive docs at
+**https://localhost/api/v1/docs**. Sign in with `POST /auth/login`: it sets a session cookie and
+returns a `csrf_token`; requests that change data send it as `X-CSRF-Token` with
 `Origin: https://localhost`.
 
-| Method and path | Does |
+| Endpoint | Does |
 |---|---|
-| `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | Sign in (returns the CSRF token), sign out (ends the session on the server), current user |
-| `POST /documents` | Upload files (multipart field `files`, repeatable); `202` with `batch_id` and one document per file. An optional `Idempotency-Key` header makes a retried upload safe |
-| `GET /documents` | List documents; filters `status`, `detected_type`, `batch_id`; cursor pagination |
-| `GET /documents/{id}` | Status and stage of one document (`queued`, `processing`, `completed`, `needs_review`, `failed` with `error_code`) |
-| `GET /batches/{id}/events`, `GET /documents/{id}/events` | Live progress as Server-Sent Events |
-| `GET /documents/{id}/results` | Pages (source, size, OCR confidence) and invoices: fields with evidence, line items, issues and the arithmetic tape |
-| `GET /documents/{id}/history` | Processing history: every job, stage, attempt and outcome |
-| `GET /documents/{id}/pages/{n}/image`, `GET /documents/{id}/file` | Page image, original file |
-| `PATCH /invoices/{id}` | Correct fields: `{"version": n, "changes": [{"field_path": "total", "value": "119.00"}]}`; audited and revalidated, `409` on a stale version |
+| `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | Sign in, sign out, current user |
+| `POST /documents` | Upload files (multipart `files`, repeatable) |
+| `GET /documents`, `GET /documents/{id}` | List documents, status of one |
+| `GET /batches/{id}/events`, `GET /documents/{id}/events` | Live progress (Server-Sent Events) |
+| `GET /documents/{id}/results` | Extracted fields with evidence, line items, issues |
+| `GET /documents/{id}/history` | Processing history |
+| `PATCH /invoices/{id}` | Correct fields: `{"version": n, "changes": [{"field_path": "total", "value": "119.00"}]}` |
 | `POST /invoices/{id}/approve`, `POST /invoices/{id}/reject` | Review decision: `{"version": n}` |
-| `POST /documents/{id}/reprocess` | Run a document again (failed-job reprocessing). Reviewed results need an admin and `?force=true` |
-| `POST /jobs/reprocess-failed` | Re-queue every failed document (admin) |
-| `GET /search` | `q`, `mode` (`hybrid`, `keyword`, `semantic`), `supplier`, `date_from`, `date_to`, `amount_min`, `amount_max`, `currency`, `review_status`, `cursor` |
-| `GET /stats` | Counts by status, throughput, review backlog, failure reasons |
-| `GET /health`, `GET /ready` | Liveness, and readiness of Postgres and Redis |
+| `POST /documents/{id}/reprocess`, `POST /jobs/reprocess-failed` | Reprocess one document, or every failed one |
+| `GET /search` | `q`, `mode` (`hybrid`, `keyword`, `semantic`) and filters |
+| `GET /stats`, `GET /health`, `GET /ready` | Dashboard numbers, health checks |
 
-A session with `curl` (`-k` accepts the local certificate; `jq` reads the token):
+Example with `curl` (`-k` accepts the local certificate):
 
 ```bash
 BASE=https://localhost
 CSRF=$(curl -sk -c jar -H "Origin: $BASE" -H 'Content-Type: application/json' \
   -d '{"email":"you@example.com","password":"..."}' $BASE/api/v1/auth/login | jq -r .csrf_token)
-
-curl -sk -b jar -H "Origin: $BASE" -H "X-CSRF-Token: $CSRF" -H 'Idempotency-Key: upload-0001' \
-  -F files=@invoice.pdf -F files=@ledger.xlsx $BASE/api/v1/documents     # -> batch_id, documents[].id
-
-curl -skN -b jar $BASE/api/v1/batches/<batch_id>/events                  # live progress
-curl -sk -b jar $BASE/api/v1/documents/<document_id>/results             # fields, evidence, issues
+curl -sk -b jar -H "Origin: $BASE" -H "X-CSRF-Token: $CSRF" \
+  -F files=@invoice.pdf -F files=@ledger.xlsx $BASE/api/v1/documents
+curl -sk -b jar $BASE/api/v1/documents/<document_id>/results
 curl -sk -b jar "$BASE/api/v1/search?q=INV-2026-001&mode=keyword"
-
-curl -sk -b jar -X PATCH -H "Origin: $BASE" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
-  -d '{"version":1,"changes":[{"field_path":"customer_name","value":"Globex Corporation (EU)"}]}' \
-  $BASE/api/v1/invoices/<invoice_id>
-curl -sk -b jar -X POST -H "Origin: $BASE" -H "X-CSRF-Token: $CSRF" $BASE/api/v1/documents/<document_id>/reprocess
 ```
-
-## Commands for tests and evaluation
-
-| Command | Runs |
-|---|---|
-| `make test` | Backend unit, integration and security suites against throwaway Postgres and Redis |
-| `make test-report` | Backend and frontend suites with JUnit XML and coverage into [`docs/test-results/`](docs/test-results/) |
-| `make test-web` | Frontend: Biome, `tsc`, Vitest |
-| `make e2e` | Playwright through Caddy against the running stack (needs `E2E_EMAIL` / `E2E_PASSWORD` of a user from `make create-admin`) |
-| `make test-live` | Real Gemini and OpenRouter calls (needs keys) |
-| `make lint`, `make typecheck`, `make audit` | ruff (incl. security rules), mypy `--strict`, pip-audit / Trivy |
-| `make dataset` | Generate the labelled synthetic set (seeded, reproducible) |
-| `make eval` | The labelled set through the real API → `eval/report.md` (`SPLIT=real` for the real receipts, `SPLIT=heldout` for the held-out layouts, `PROVIDER=openrouter` for the fallback alone, `FORCE_OUTAGE=1` to test failover) |
-
-## Data handling
-
-- **What goes to an LLM:** the text of one invoice at a time (and up to four page images when
-  the pages were scanned or on a recheck), to Gemini, or to OpenRouter if Gemini fails. Use a
-  paid-tier Gemini project for real invoices (the free tier may use prompts for training);
-  OpenRouter requests exclude providers that collect data.
-- **What is logged:** IDs, counts, stages, codes and timings. Never document text, prompts, LLM
-  answers, passwords, cookies or keys (a redaction processor enforces it; a test proves it).
-- **Retention:** originals and page images are deleted after `RETENTION_DAYS` (90 by default,
-  nightly); extracted results and the audit trail are kept.
-- **Access:** every route requires a session; corrections, approvals and reprocessing are
-  recorded with the user and time in append-only tables.
 
 ## Documentation
 
-| | |
-|---|---|
-| [Architecture](docs/architecture.md) | System diagram, network zones, pipeline, LLM fallback, sequence diagrams |
-| [Database schema](docs/schema.md) | ER diagram, roles and grants, full DDL |
-| [Decisions](docs/decisions.md) | Why each design choice, including deviations |
-| [Security](docs/security.md) | Threat model with the control and file for each threat |
-| [AI usage](docs/ai-usage.md) | What the product sends to LLMs, and how AI was used to build it |
-| [Prompts](docs/prompts/README.md) | The runtime prompts, versions and hashes |
-| [Evaluation](eval/report.md) and [pipeline run](eval/pipeline/report.md) | Measured metrics |
-| [Test results](docs/test-results/) | JUnit XML, coverage, summaries |
-
-### Walkthrough
-
-[`docs/walkthrough/walkthrough.mp4`](docs/walkthrough/walkthrough.mp4), captioned by task:
-
-| Brief | Shown |
-|---|---|
-| 1. Document processing | One upload of digital, scanned and multi-invoice PDFs, JPG/PNG/TIFF photos and a real receipt; a damaged PDF failing with its reason; Excel, CSV and XLS ledgers and a two-sheet workbook |
-| 2. AI extraction | Fields with the quoted evidence highlighted on the photo; the result as structured JSON from the API |
-| 3. Data validation | Arithmetic tape, a total that doesn't add up, PDF↔PDF duplicates (exact and re-issued), PDF↔Excel ledger mismatch |
-| 4. Backend API | Live progress over SSE while workers run; Retry calling the reprocess endpoint |
-| 5. Search | Similar-meaning search and exact words with filters |
-| 6. Frontend | Upload, progress, review, inline correction with audit, approval |
-| 7. Testing and evaluation | Test totals and the evaluation report |
-
-`make walkthrough` re-records it on an empty demo stack (setup in
-[`record.sh`](frontend/tests/walkthrough/record.sh)).
-
-## Layout
-
-```
-backend/   FastAPI app, pipeline, AI, validation, search, Celery workers, tests
-frontend/  Next.js app (App Router), Vitest and Playwright tests, walkthrough recorder
-eval/      dataset generator, eval runner, metrics, reports, public real receipts
-infra/     Caddyfile, Postgres role setup
-docs/      architecture, schema, decisions, security, AI usage, test results, walkthrough
-```
+[Architecture](docs/architecture.md) · [Database schema](docs/schema.md) ·
+[Decisions](docs/decisions.md) · [Security](docs/security.md) ·
+[AI usage and disclosure](docs/ai-usage.md) · [Prompts](docs/prompts/README.md) ·
+[Evaluation](eval/report.md) · [Test results](docs/test-results/)
