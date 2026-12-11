@@ -70,7 +70,7 @@ test-report: ## Backend + frontend suites -> docs/test-results/ (JUnit XML, cove
 	  --cov-report=xml:/results/backend-coverage.xml 2>&1 | tee docs/test-results/backend-summary.txt; \
 	rc=$${PIPESTATUS[0]}; $(TEST_COMPOSE) down -v --remove-orphans >/dev/null 2>&1; exit $$rc
 	cd frontend && npx vitest run --reporter=default --reporter=junit \
-	  --outputFile.junit=../docs/test-results/frontend-junit.xml 2>&1 | tee ../docs/test-results/frontend-summary.txt
+	  --outputFile.junit=../docs/test-results/frontend-junit.xml 2>&1 | sed "s|$(CURDIR)/||g" | tee ../docs/test-results/frontend-summary.txt
 
 gen-api-types: ## OpenAPI -> frontend/lib/api/schema.d.ts
 	cd backend && ENV=development DATABASE_URL=postgresql://x:x@localhost/x REDIS_URL=redis://x:x@localhost/0 \
@@ -79,7 +79,8 @@ gen-api-types: ## OpenAPI -> frontend/lib/api/schema.d.ts
 
 test-live: env ## Tests that call real Gemini and OpenRouter (needs keys in .env)
 	@set -a; source ./.env; set +a; \
-	$(TEST_COMPOSE) run --rm --build -e GEMINI_API_KEY -e OPENROUTER_API_KEY tests \
+	$(TEST_COMPOSE) run --rm --build -e GEMINI_API_KEY -e OPENROUTER_API_KEY -e GEMINI_MODEL \
+	  -e GEMINI_SMALL_MODEL -e GEMINI_THINKING_LEVEL -e OPENROUTER_MODEL tests \
 	  pytest -p no:cacheprovider -m live $(ARGS); \
 	rc=$$?; $(TEST_COMPOSE) down -v --remove-orphans >/dev/null 2>&1; exit $$rc
 
