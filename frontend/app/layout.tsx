@@ -16,6 +16,7 @@ const publicSans = localFont({
 export const metadata: Metadata = {
   title: { default: "DocIntel", template: "%s | DocIntel" },
   description: "Invoice extraction, checking and review",
+  icons: { icon: { url: "/docintel.svg", type: "image/svg+xml" } },
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {

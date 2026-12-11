@@ -37,3 +37,8 @@
   color: var(--graphite);
   font-size: var(--text-sm);
 }
+@media (max-width: 600px) {
+  .column {
+    margin-left: 0;
+  }
+}

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Logo } from "@/components/ui/Logo";
 import styles from "./login.module.css";
 import { LoginForm } from "./login-form";
 
@@ -9,7 +10,9 @@ export default function LoginPage() {
   return (
     <main className={styles.page}>
       <div className={styles.column}>
-        <p className={styles.brand}>DocIntel</p>
+        <p className={styles.brand}>
+          <Logo />
+        </p>
         <h1 className={styles.title}>Sign in to review invoices</h1>
         <Suspense>
           <LoginForm />
