@@ -1,42 +1,43 @@
 # Evaluation report
 
-Run `20261209T085744` on 2026-12-09T09:05:05+00:00, split `all`, provider setting `fake`, dataset seed 8, commit `9bd6e77`.
+Run `20261211T175831` on 2026-12-11T18:00:17+00:00, split `heldout + real`, provider setting `auto`, dataset seed 9, commit `cad43a8`.
 
-Models that produced the results: `fake/fake-heuristic-v1` (172), `ledger rows (rules)` (9)
+Models that produced the results: `gemini/gemini-3.1-flash-lite` (10), `gemini/gemini-3.6-flash` (10)
 
-Prompts: `v1 0cd642995927`
+Prompts: `v2 edc2365530b6`
 
-> These numbers come from the **FakeProvider**, the offline regex stand-in used for
-> development and CI, not from an LLM. They measure the pipeline (OCR, segmentation,
-> grounding, validation, timing), not model quality. Run `make eval PROVIDER=auto`
-> with API keys in `.env` for Gemini/OpenRouter numbers.
+> **Note:** The real split shows the ten single receipts (gemini-3.6-flash). Its 10-page combined PDF hit the free-tier daily quota (20 requests per model) after 4 of 10 invoices and failed with LLM_UNAVAILABLE after the 1, 5 and 15 minute retries; it is excluded here and needs a rerun (make eval SPLIT=real) once quota resets or billing is on. The held-out split ran on gemini-3.1-flash-lite, the only model with quota left that day.
+
+> `real` is ten public receipt photos (CC BY 4.0, `eval/dataset/real-public/`) plus a
+> 10-page PDF of the same receipts. Its first run shaped prompt v2, so read it as a
+> tuning score; `heldout` (synthetic, never used for prompt changes) is the unbiased one.
 
 ## Accuracy
 
-| | heldout | tuning |
+| | heldout | real |
 |---|---|---|
-| Invoices | 39 | 135 |
-| Overall field accuracy | 30.8% | 63.0% |
-| Document exact match (8 fields) | 0.0% | 0.0% |
-| Segmentation (page ranges right) | 100.0% | 97.0% |
-| Line-item F1 | 27.6% | 53.1% |
-| Abstention accuracy (truth null) | 100.0% | 100.0% |
-| Hallucination rate | 0.0% | 0.0% |
-| Auto-approved invoices | 0 | 43 |
-| Auto-approve precision | — | 0.0% |
+| Invoices | 10 | 10 |
+| Overall field accuracy | 100.0% | 96.2% |
+| Document exact match (8 fields) | 100.0% | 70.0% |
+| Segmentation (page ranges right) | 100.0% | 100.0% |
+| Line-item F1 | 91.7% | 91.3% |
+| Abstention accuracy (truth null) | 100.0% | 60.0% |
+| Hallucination rate | 0.0% | 40.0% |
+| Auto-approved invoices | 4 | 1 |
+| Auto-approve precision | 100.0% | 0.0% |
 
 ### Per field
 
-| Field | heldout | tuning |
+| Field | heldout | real |
 |---|---|---|
-| invoice_number | 43.6% | 59.3% |
-| invoice_date | 38.5% | 86.7% |
-| supplier_name | 30.8% | 48.1% |
-| customer_name | 0.0% | 25.2% |
-| subtotal | 0.0% | 73.3% |
-| tax | 48.7% | 72.6% |
-| total | 41.0% | 72.6% |
-| currency | 43.6% | 65.9% |
+| invoice_number | 100.0% | 100.0% |
+| invoice_date | 100.0% | 100.0% |
+| supplier_name | 100.0% | 100.0% |
+| customer_name | 100.0% | 90.0% |
+| subtotal | 100.0% | 100.0% |
+| tax | 100.0% | 100.0% |
+| total | 100.0% | 100.0% |
+| currency | 100.0% | 80.0% |
 
 ![Field accuracy by split](report-assets/field_accuracy.png)
 
@@ -44,35 +45,31 @@ Prompts: `v1 0cd642995927`
 
 | Rule | TP | FP | FN | Precision | Recall |
 |---|---|---|---|---|---|
-| DUPLICATE_FILE | 3 | 0 | 0 | 100.0% | 100.0% |
-| DUPLICATE_INVOICE | 2 | 0 | 1 | 100.0% | 66.7% |
-| POSSIBLE_DUPLICATE | 2 | 0 | 1 | 100.0% | 66.7% |
-| RECON_AMOUNT_MISMATCH | 1 | 0 | 2 | 100.0% | 33.3% |
-| TOTAL_MISMATCH | 10 | 14 | 5 | 41.7% | 66.7% |
+| DUPLICATE_FILE | 0 | 0 | 0 | — | — |
+| DUPLICATE_INVOICE | 0 | 0 | 0 | — | — |
+| POSSIBLE_DUPLICATE | 0 | 0 | 0 | — | — |
+| RECON_AMOUNT_MISMATCH | 0 | 0 | 0 | — | — |
+| TOTAL_MISMATCH | 0 | 0 | 0 | — | — |
 
 ## Processing
 
-176 documents: completed 42, failed 5, needs_review 129.
-Success rate (excluding files built to fail): 100.0%. Broken files that failed with the expected code: 5 of 5.
+20 documents: completed 5, needs_review 15.
+Success rate (excluding files built to fail): 100.0%. Broken files that failed with the expected code: 0 of 0.
 
-Latency per document, upload to result (includes waiting in the queue behind the rest of the run): p50 33.0 s, p95 55.9 s. Throughput: 24.1 pages/min with the stack's workers.
+Latency per document, upload to result (includes waiting in the queue behind the rest of the run): p50 105.3 s, p95 381.6 s. Throughput: 0.4 pages/min with the stack's workers.
 
 | Variant | Documents | p50 worker s/page | p95 worker s/page | p50 latency s/page |
 |---|---|---|---|---|
-| digital | 105 | 0.32 | 1.02 | 31.05 |
-| ledger | 3 | 0.74 | 0.74 | 1.89 |
-| multi | 3 | 0.24 | 0.37 | 12.84 |
-| photo | 20 | 1.16 | 3.69 | 34.34 |
-| scanned | 40 | 6.09 | 7.40 | 38.62 |
+| digital | 4 | 6.68 | 7.78 | 88.42 |
+| photo | 11 | 42.79 | 88.42 | 313.47 |
+| scanned | 5 | 13.67 | 16.04 | 86.75 |
 
 Worker seconds are the summed task run times (what one page costs a worker); latency adds queueing on the single dev worker.
 
 ![Worker seconds per page by variant](report-assets/time_per_page.png)
 
-Failures by code: `CORRUPT_FILE` 2, `EMPTY_DOCUMENT` 1, `ENCRYPTED_PDF` 1, `UNSUPPORTED_TYPE` 1.
-
 ## Cost
 
-346,060 input and 93,600 output tokens over 181 invoices: $0.0000 in total, $0.00000 per invoice (dated prices from `LLM_PRICE_TABLE`).
+89,932 input and 20,512 output tokens over 20 invoices: $0.0000 in total, $0.00000 per invoice (dated prices from `LLM_PRICE_TABLE`). Not priced (no entry in `LLM_PRICE_TABLE`): `gemini-3.1-flash-lite`, `gemini-3.6-flash`.
 
-Wall time of the run: 440.3 s.
+Wall time of the run: 2105.4 s.

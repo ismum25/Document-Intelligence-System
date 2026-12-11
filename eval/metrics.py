@@ -122,6 +122,7 @@ def compute(run: dict[str, Any], prices: list[PriceEntry] | None = None) -> Repo
     tokens_in = tokens_out = 0
     micro_usd = Decimal(0)
     invoices_seen = 0
+    unpriced: set[str] = set()
     first_start, last_end = None, None
 
     for rec in run["records"]:
@@ -165,6 +166,8 @@ def compute(run: dict[str, Any], prices: list[PriceEntry] | None = None) -> Repo
                     p = max(entries, key=lambda e: e.effective_from)
                     micro_usd += (inv.get("input_tokens") or 0) * p.input_per_m
                     micro_usd += (inv.get("output_tokens") or 0) * p.output_per_m
+                else:
+                    unpriced.add(inv["model"])
         for code in FAULT_RULES:
             expected, seen = code in label["expected_issues"], code in raised
             rule_counts[code]["tp" if expected and seen else "fn" if expected else "fp" if seen else "tn"] += 1
@@ -176,10 +179,11 @@ def compute(run: dict[str, Any], prices: list[PriceEntry] | None = None) -> Repo
             ok_all = True
             for name in FIELDS:
                 value = inv.get(name) if inv else None
-                ok = inv is not None and field_correct(name, truth[name], value)
+                accepted = [truth[name], *truth.get("aliases", {}).get(name, [])]
+                ok = inv is not None and any(field_correct(name, t, value) for t in accepted)
                 acc[split][name].append(ok)
                 ok_all &= ok
-                if truth[name] is None:
+                if inv is not None and all(t is None for t in accepted):
                     null_truth[split].append(inv is not None and value is None)
             t, f_p, f_n = line_item_f1(truth.get("line_items", []), (inv or {}).get("line_items", []))
             lines[split][0] += t
@@ -237,5 +241,6 @@ def compute(run: dict[str, Any], prices: list[PriceEntry] | None = None) -> Repo
         "output_tokens": tokens_out,
         "usd_total": float(micro_usd / 10**6),
         "usd_per_invoice": float(micro_usd / 10**6 / invoices_seen) if invoices_seen else None,
+        "unpriced_models": sorted(unpriced),
     }
     return report

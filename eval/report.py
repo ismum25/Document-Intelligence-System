@@ -74,7 +74,7 @@ def charts(report: Report, assets: Path) -> list[str]:
     return made
 
 
-def render(report: Report, images: list[str]) -> str:
+def render(report: Report, images: list[str], notes: list[str] | None = None) -> str:
     c = report.config
     o = report.outcomes
     lines = [
@@ -95,6 +95,14 @@ def render(report: Report, images: list[str]) -> str:
             "> development and CI, not from an LLM. They measure the pipeline (OCR, segmentation,",
             "> grounding, validation, timing), not model quality. Run `make eval PROVIDER=auto`",
             "> with API keys in `.env` for Gemini/OpenRouter numbers.",
+            "",
+        ]
+    lines += [f"> **Note:** {n}" for n in notes or []] + ([""] if notes else [])
+    if "real" in report.by_split:
+        lines += [
+            "> `real` is ten public receipt photos (CC BY 4.0, `eval/dataset/real-public/`) plus a",
+            "> 10-page PDF of the same receipts. Its first run shaped prompt v2, so read it as a",
+            "> tuning score; `heldout` (synthetic, never used for prompt changes) is the unbiased one.",
             "",
         ]
     lines += ["## Accuracy", "", "| | " + " | ".join(sorted(report.by_split)) + " |",
@@ -152,21 +160,33 @@ def render(report: Report, images: list[str]) -> str:
     lines += ["", "## Cost", "",
               f"{cost['input_tokens']:,} input and {cost['output_tokens']:,} output tokens over "
               f"{cost['invoices']} invoices: ${cost['usd_total']:.4f} in total, "
-              f"${(cost['usd_per_invoice'] or 0):.5f} per invoice (dated prices from `LLM_PRICE_TABLE`).",
+              f"${(cost['usd_per_invoice'] or 0):.5f} per invoice (dated prices from `LLM_PRICE_TABLE`)."
+              + (f" Not priced (no entry in `LLM_PRICE_TABLE`): {', '.join(f'`{m}`' for m in cost['unpriced_models'])}."
+                 if cost["unpriced_models"] else ""),
               "", f"Wall time of the run: {c['wall_seconds']} s.", ""]  # fmt: skip
     return "\n".join(lines)
 
 
 def main(
-    results: Annotated[Path, typer.Option()] = HERE / "results" / "latest.json",
+    results: Annotated[list[Path] | None, typer.Option(help="Result files to combine (repeat)")] = None,
     out: Annotated[Path, typer.Option()] = HERE / "report.md",
+    note: Annotated[list[str] | None, typer.Option(help="A line for the top (repeat)")] = None,
 ) -> None:
-    run: dict[str, Any] = json.loads(results.read_text())
+    files = results or [HERE / "results" / "latest.json"]
+    runs = [json.loads(f.read_text()) for f in files]
+    run: dict[str, Any] = {
+        "config": runs[0]["config"]
+        | {
+            "split": " + ".join(r["config"]["split"] for r in runs),
+            "wall_seconds": round(sum(r["config"]["wall_seconds"] for r in runs), 1),
+        },
+        "records": [rec for r in runs for rec in r["records"]],
+    }
     prices = TypeAdapter(list[PriceEntry]).validate_json(os.environ.get("LLM_PRICE_TABLE", "[]"))
     report = compute(run, prices)
     images = charts(report, out.parent / "report-assets")
-    out.write_text(render(report, images))
-    typer.echo(f"Wrote {out}")
+    out.write_text(render(report, images, note))
+    typer.echo(f"Wrote {out} from {len(files)} run(s)")
 
 
 if __name__ == "__main__":

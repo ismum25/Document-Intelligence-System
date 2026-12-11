@@ -34,6 +34,9 @@ class InvoiceLabel(BaseModel):
     page_start: int = 1
     page_end: int = 1
     sheet_row: int | None = None  # ledger rows
+    # Other printed values that are equally right (a trading name and a legal name, or null
+    # for a placeholder customer such as "Consumidor final").
+    aliases: dict[str, list[str | None]] = Field(default_factory=dict)
 
 
 class FileLabel(BaseModel):

@@ -97,12 +97,13 @@ def main(
     split: Annotated[str, typer.Option(help="heldout | tuning | real | all")] = "all",
     provider: Annotated[str, typer.Option(help="Label for the run (gemini|openrouter|auto|fake)")] = "auto",
     force_outage: Annotated[bool, typer.Option(help="Label: Gemini's circuit was forced open")] = False,
-    dataset: Annotated[Path, typer.Option()] = HERE / "dataset" / "synthetic",
+    dataset: Annotated[Path | None, typer.Option(help="Default: synthetic, or real-public for --split real")] = None,
     base_url: Annotated[str, typer.Option()] = os.environ.get("EVAL_BASE_URL", "https://localhost"),
     limit: Annotated[int | None, typer.Option(help="Only the first N files (seeding)")] = None,
     out: Annotated[Path, typer.Option()] = HERE / "results" / "latest.json",
 ) -> None:
-    root = HERE / "dataset" / "real" if split == "real" else dataset
+    # Private real invoices go in eval/dataset/real (git-ignored): pass --dataset for them.
+    root = dataset or HERE / "dataset" / ("real-public" if split == "real" else "synthetic")
     manifest = Manifest.model_validate_json((root / "manifest.json").read_text())
     files = [f for f in manifest.files if split in ("all", f.split) or split == "real"]
     files = files[:limit] if limit else files
