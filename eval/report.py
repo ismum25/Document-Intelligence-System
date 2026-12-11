@@ -36,7 +36,7 @@ def charts(report: Report, assets: Path) -> list[str]:
     assets.mkdir(parents=True, exist_ok=True)
     made = []
     splits = sorted(report.by_split)
-    if splits:
+    if splits and not any(m.startswith("fake/") for m in report.models):  # stand-in: no accuracy
         fig, ax = plt.subplots(figsize=(8, 3.6))
         width = 0.8 / len(splits)
         for i, split in enumerate(splits):
@@ -76,7 +76,6 @@ def charts(report: Report, assets: Path) -> list[str]:
 
 def render(report: Report, images: list[str], notes: list[str] | None = None) -> str:
     c = report.config
-    o = report.outcomes
     lines = [
         "# Evaluation report",
         "",
@@ -89,22 +88,29 @@ def render(report: Report, images: list[str], notes: list[str] | None = None) ->
         "Prompts: " + (", ".join(f"`{p}`" for p in report.prompts) or "none (ledger rows only)"),
         "",
     ]
-    if any(m.startswith("fake/") for m in report.models):
+    fake = any(m.startswith("fake/") for m in report.models)
+    if fake:
         lines += [
-            "> These numbers come from the **FakeProvider**, the offline regex stand-in used for",
-            "> development and CI, not from an LLM. They measure the pipeline (OCR, segmentation,",
-            "> grounding, validation, timing), not model quality. Run `make eval PROVIDER=auto`",
-            "> with API keys in `.env` for Gemini/OpenRouter numbers.",
+            "> Run with the offline stand-in extractor, not an LLM: it measures file handling,",
+            "> OCR, splitting, failure handling and speed. Extraction and rule scores would describe",
+            "> the stand-in, so they are left out; model accuracy comes from `make eval PROVIDER=auto`.",
             "",
         ]
-    lines += [f"> **Note:** {n}" for n in notes or []] + ([""] if notes else [])
+    for n in notes or []:
+        lines += [f"> **Note:** {n}", ""]
     if "real" in report.by_split:
         lines += [
-            "> `real` is ten public receipt photos (CC BY 4.0, `eval/dataset/real-public/`) plus a",
-            "> 10-page PDF of the same receipts. Its first run shaped prompt v2, so read it as a",
-            "> tuning score; `heldout` (synthetic, never used for prompt changes) is the unbiased one.",
+            "> `real` is public receipt photos (CC BY 4.0, `eval/dataset/real-public/`). Its first",
+            "> run shaped prompt v2, so read it as a tuning score; `heldout` (synthetic, never used",
+            "> for prompt changes) is the unbiased one.",
             "",
         ]
+    if fake:
+        lines += ["## Splitting", ""] + [
+            f"- `{s}`: page ranges right for {_p(report.by_split[s]['segmentation_accuracy'])} of "
+            f"{report.by_split[s]['invoices']} invoices" for s in sorted(report.by_split)
+        ]  # fmt: skip
+        return _processing(report, images, lines)
     lines += ["## Accuracy", "", "| | " + " | ".join(sorted(report.by_split)) + " |",
               "|---|" + "---|" * len(report.by_split)]  # fmt: skip
     rows = [
@@ -127,18 +133,27 @@ def render(report: Report, images: list[str], notes: list[str] | None = None) ->
                                                for s in sorted(report.by_split)) + " |")  # fmt: skip
     if "field_accuracy.png" in images:
         lines += ["", "![Field accuracy by split](report-assets/field_accuracy.png)"]
-    lines += ["", "## Validation rules on injected faults", "",
-              "| Rule | TP | FP | FN | Precision | Recall |", "|---|---|---|---|---|---|"]  # fmt: skip
-    for code, r in sorted(report.rules.items()):
-        lines.append(f"| {code} | {r['tp']} | {r['fp']} | {r['fn']} | {_p(r['precision'])} | {_p(r['recall'])} |")
+    seen = {code: r for code, r in sorted(report.rules.items()) if r["tp"] + r["fp"] + r["fn"]}
+    if seen:  # rules only appear once a run contained the faults they look for
+        lines += ["", "## Validation rules on injected faults", "",
+                  "| Rule | TP | FP | FN | Precision | Recall |", "|---|---|---|---|---|---|"]  # fmt: skip
+        for code, r in seen.items():
+            lines.append(f"| {code} | {r['tp']} | {r['fp']} | {r['fn']} | {_p(r['precision'])} | {_p(r['recall'])} |")
+    return _processing(report, images, lines)
+
+
+def _processing(report: Report, images: list[str], lines: list[str]) -> str:
+    o = report.outcomes
+    done, broken = o["expected_failures_correct"]
     lines += ["", "## Processing", "",
               f"{o['documents']} documents: " + ", ".join(f"{k} {v}" for k, v in sorted(o["statuses"].items())) + ".",
-              f"Success rate (excluding files built to fail): {_p(o['success_rate'])}. "
-              f"Broken files that failed with the expected code: {o['expected_failures_correct'][0]} of "
-              f"{o['expected_failures_correct'][1]}.",
+              f"Success rate (excluding files built to fail): {_p(o['success_rate'])}."
+              + (f" Broken files that failed with the expected code: {done} of {broken}." if broken else ""),
               "",
               f"Latency per document, upload to result (includes waiting in the queue behind the rest of the run): p50 {_s(o['doc_p50_s'], 1)} s, p95 {_s(o['doc_p95_s'], 1)} s. "
-              f"Throughput: {_s(o['pages_per_minute'], 1)} pages/min with the stack's workers.",
+              f"Throughput: {_s(o['pages_per_minute'], 1)} pages/min on one development worker"
+              + ("." if report.models and all(m.startswith(("fake/", "ledger")) for m in report.models)
+                 else ", with the API calls paced for a free-tier key (see the README for production speed)."),
               "", "| Variant | Documents | p50 worker s/page | p95 worker s/page | p50 latency s/page |", "|---|---|---|---|---|"]  # fmt: skip
     for variant, t in report.timing.items():
         lines.append(
@@ -157,13 +172,20 @@ def render(report: Report, images: list[str], notes: list[str] | None = None) ->
             "Failures by code: " + ", ".join(f"`{k}` {v}" for k, v in sorted(o["failures_by_code"].items())) + ".",
         ]
     cost = report.cost
-    lines += ["", "## Cost", "",
-              f"{cost['input_tokens']:,} input and {cost['output_tokens']:,} output tokens over "
-              f"{cost['invoices']} invoices: ${cost['usd_total']:.4f} in total, "
-              f"${(cost['usd_per_invoice'] or 0):.5f} per invoice (dated prices from `LLM_PRICE_TABLE`)."
-              + (f" Not priced (no entry in `LLM_PRICE_TABLE`): {', '.join(f'`{m}`' for m in cost['unpriced_models'])}."
-                 if cost["unpriced_models"] else ""),
-              "", f"Wall time of the run: {c['wall_seconds']} s.", ""]  # fmt: skip
+    stand_in = all(m.startswith(("fake/", "ledger")) for m in report.models)
+    if (cost["input_tokens"] or cost["output_tokens"]) and not stand_in:  # its tokens are not real
+        per = (cost["input_tokens"] + cost["output_tokens"]) // max(1, cost["invoices"])
+        tokens = (f"{cost['input_tokens']:,} input and {cost['output_tokens']:,} output tokens over "
+                  f"{cost['invoices']} invoices (about {per:,} per invoice)")  # fmt: skip
+        if cost["usd_total"]:
+            text = (f"{tokens}: ${cost['usd_total']:.4f} in total, "
+                    f"${(cost['usd_per_invoice'] or 0):.5f} per invoice (prices from `LLM_PRICE_TABLE`).")  # fmt: skip
+        else:
+            text = (f"{tokens}. No price is configured for "
+                    f"{', '.join(f'`{m}`' for m in cost['unpriced_models']) or 'these models'}, so no cost "
+                    "is shown; multiply by your model's price per token.")  # fmt: skip
+        lines += ["", "## Cost", "", text]
+    lines.append("")
     return "\n".join(lines)
 
 
