@@ -20,6 +20,7 @@ from typing import Any
 from uuid import UUID
 
 import structlog
+from redis import Redis
 
 from app.ai.budget import BudgetGuard
 from app.ai.circuit import CircuitBreaker
@@ -52,6 +53,36 @@ class CallContext:
     on_attempt: OnAttempt | None = None
 
 
+class Pacer:
+    """Requests-per-minute limits per provider, shared by every worker (a Redis counter per
+    minute). A caller over the limit sleeps until the next minute instead of earning a 429."""
+
+    def __init__(
+        self,
+        redis: Redis,
+        limits: dict[str, int],
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self.redis = redis
+        self.limits = {k: v for k, v in limits.items() if v > 0}
+        self.sleep = sleep
+        self.clock = clock
+
+    def wait(self, provider: str) -> None:
+        limit = self.limits.get(provider)
+        while limit:
+            now = self.clock()
+            key = f"pace:{provider}:{int(now // 60)}"
+            count = int(self.redis.incr(key))  # type: ignore[arg-type]
+            self.redis.expire(key, 61)
+            if count <= limit:
+                return
+            pause = 60 - now % 60 + 0.1
+            log.info("llm.paced", provider=provider, wait_s=round(pause, 1))
+            self.sleep(pause)
+
+
 class LLMRouter:
     def __init__(
         self,
@@ -59,6 +90,7 @@ class LLMRouter:
         circuits: dict[str, CircuitBreaker] | None = None,
         budget: BudgetGuard | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        pacer: Pacer | None = None,
     ) -> None:
         if not providers:
             raise ProviderConfigError("no LLM provider is configured")
@@ -66,6 +98,7 @@ class LLMRouter:
         self.circuits = circuits or {}
         self.budget = budget
         self.sleep = sleep
+        self.pacer = pacer
 
     @property
     def primary(self) -> str:
@@ -80,9 +113,19 @@ class LLMRouter:
             circuit = self.circuits.get(provider.name)
             if circuit is not None and not circuit.allow():
                 log.info("llm.circuit_skip", provider=provider.name, purpose=req.purpose)
+                last = last or ProviderRetryable(f"{provider.name} circuit open")  # down for now
                 continue
             try:
                 result = self._with_retries(provider, req, ctx)
+            except ProviderConfigError:
+                if provider.name == self.primary or not isinstance(
+                    last, ProviderRetryable | ProviderRateLimited
+                ):
+                    raise
+                # The fallback's key or billing is broken (logged loudly by _attempt), but the
+                # primary only failed for now: retry the task later instead of failing the file.
+                log.error("llm.fallback_unusable", provider=provider.name, purpose=req.purpose)
+                raise ProviderRetryable("primary unavailable, fallback misconfigured") from last
             except (ProviderRetryable, ProviderRateLimited) as exc:
                 if circuit is not None:
                     circuit.record_failure()
@@ -109,6 +152,8 @@ class LLMRouter:
             return self._attempt(provider, req.with_repair(exc.hint), ctx)
 
     def _attempt(self, provider: LLMProvider, req: LLMRequest, ctx: CallContext) -> LLMResult:
+        if self.pacer is not None:
+            self.pacer.wait(provider.name)
         if self.budget and ctx.document_id is not None and ctx.run_no is not None:
             self.budget.count_call(ctx.document_id, ctx.run_no)
         started = time.perf_counter()
@@ -160,6 +205,12 @@ def build_providers(settings: Settings) -> list[LLMProvider]:
                 settings.gemini_api_key, settings.gemini_model, settings.gemini_small_model,
                 settings.gemini_thinking_level,
             ))  # fmt: skip
+            if settings.gemini_fallback_model:
+                providers.append(GeminiProvider(
+                    settings.gemini_api_key, settings.gemini_fallback_model,
+                    settings.gemini_small_model, settings.gemini_thinking_level,
+                    name="gemini-fallback",
+                ))  # fmt: skip
         elif name == "openrouter" and settings.openrouter_api_key is not None:
             from app.ai.providers.openrouter import OpenRouterProvider
 
@@ -180,4 +231,5 @@ def get_router() -> LLMRouter:
     settings, redis = get_settings(), get_sync_redis()
     providers = build_providers(settings)
     circuits = {p.name: CircuitBreaker(redis, p.name) for p in providers if p.name != "fake"}
-    return LLMRouter(providers, circuits, BudgetGuard(redis, settings))
+    pacer = Pacer(redis, settings.llm_rpm) if settings.llm_rpm else None
+    return LLMRouter(providers, circuits, BudgetGuard(redis, settings), pacer=pacer)

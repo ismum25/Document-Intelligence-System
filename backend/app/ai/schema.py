@@ -100,6 +100,8 @@ def provider_schema(model_cls: type[BaseModel]) -> dict[str, Any]:
         if "$ref" in node:
             return clean(defs[node["$ref"].rsplit("/", 1)[-1]])
         out = {k: clean(v) for k, v in node.items() if k not in _DROP}
+        if isinstance(node.get("properties"), dict):  # field names, not keywords: keep them all
+            out["properties"] = {name: clean(v) for name, v in node["properties"].items()}
         if out.get("type") == "object" and "properties" in out:
             out["additionalProperties"] = False
             out["required"] = list(out["properties"])

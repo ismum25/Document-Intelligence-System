@@ -1,6 +1,6 @@
 # Product: DocIntel
 
-Source: `../plan.md` (§1, §7) and `../script.md`, the owner's written brief. Facts below come from that brief; the two lines marked *(assumed)* were inferred from it, not confirmed in an interview.
+Source: the project brief and the developer's design notes (kept outside this repository). Facts below come from them; the two lines marked *(assumed)* were inferred from it, not confirmed in an interview.
 
 ## Users and job
 

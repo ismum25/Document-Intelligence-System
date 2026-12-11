@@ -28,7 +28,7 @@ from app.ai.normalize import (
     to_decimal,
 )
 from app.ai.prompts import build_user_content, load_prompt
-from app.ai.providers.base import LLMRequest, LLMResult
+from app.ai.providers.base import LLMRequest, LLMResult, Purpose
 from app.ai.router import CallContext, LLMRouter
 from app.ai.schema import AMOUNT_FIELDS, FIELDS, InvoiceExtraction, TextField
 from app.core.config import get_settings
@@ -39,11 +39,12 @@ from app.pipeline.layout import find_on_page, render_for_llm
 from app.services import progress, stage
 from app.services.progress import get_sync_redis
 from app.storage import get_storage
+from app.validation.rules import lines_reconcile
 
 log = structlog.get_logger(__name__)
 
 Enqueue = Callable[..., None]
-RECHECK_BELOW_CONFIDENCE = 0.80
+EXTRACT_PROMPT = "extract_v2"
 MAX_RECHECK_IMAGES = 4
 MAX_ABS_AMOUNT = Decimal(10) ** 14  # numeric(18,4)
 TOLERANCE = Decimal("0.01")
@@ -126,18 +127,15 @@ def arithmetic_problems(ex: InvoiceExtraction) -> list[str]:
         if abs(subtotal + tax - total) > TOLERANCE:
             problems.append(f"subtotal {subtotal} + tax {tax} = {subtotal + tax}, total is {total}")
     amounts = [a for li in ex.line_items if (a := _amount(li.amount)) is not None]
-    if amounts and subtotal is not None:
+    if amounts and subtotal is not None and not lines_reconcile(amounts, subtotal, tax, total):
         lines_total = sum(amounts, Decimal(0))
-        if abs(lines_total - subtotal) > max(
-            TOLERANCE * len(amounts), abs(subtotal) * Decimal("0.005")
-        ):
-            problems.append(f"line items add up to {lines_total}, subtotal is {subtotal}")
+        problems.append(f"line items add up to {lines_total}, subtotal is {subtotal}")
     return problems
 
 
 def _call(
     router: LLMRouter, prompt_name: str, text: str, ctx: CallContext, *,
-    note: str | None = None, images: tuple[bytes, ...] = (),
+    note: str | None = None, images: tuple[bytes, ...] = (), purpose: Purpose = "extract",
 ) -> tuple[InvoiceExtraction, LLMResult]:  # fmt: skip
     prompt = load_prompt(prompt_name)
     result = router.call(
@@ -145,7 +143,7 @@ def _call(
             system=prompt.text,
             user_content=build_user_content(text, note=note),
             schema_model=InvoiceExtraction,
-            purpose="recheck" if images else "extract",
+            purpose=purpose,
             images=images,
             timeout_s=float(get_settings().llm_timeout_s),
         ),
@@ -177,37 +175,43 @@ class Extracted:
 def extract(
     seg: SegmentInput, first: int, last: int, router: LLMRouter, ctx: CallContext
 ) -> Extracted:
-    """LLM extraction plus the evidence check, with one image recheck when the sums fail or OCR
-    confidence is low; the better-grounded answer wins (ties go to the one that adds up)."""
+    """LLM extraction plus the evidence check.
+
+    Pages read by OCR (scans, photos) go to the model with their page images on the first call:
+    OCR misreads digits and separators, the image doesn't. When the sums still fail, one recheck
+    names the discrepancy. The better answer wins: for OCR'd pages the one that adds up (their
+    OCR text is a poor yardstick for evidence), otherwise the better-grounded one.
+    """
     text = render_for_llm(seg.line_texts())
     page_texts = {p.page_no: p.text for p in seg.pages}
     page_range = range(first, last + 1)
+    scanned = any(p.ocr_confidence is not None for p in seg.pages)
+    images = _images(seg) if scanned else ()
     try:
-        ex, result = _call(router, "extract_v1", text, ctx)
+        ex, result = _call(router, EXTRACT_PROMPT, text, ctx, images=images)
     except BudgetExceeded:
         return Extracted(InvoiceExtraction.model_validate(_EMPTY), [], [], error="BUDGET_EXCEEDED")
     best = Extracted(ex, check_all(ex, page_texts, page_range), [result])
     problems = arithmetic_problems(ex)
-    low_ocr = any(
-        p.ocr_confidence is not None and p.ocr_confidence < RECHECK_BELOW_CONFIDENCE
-        for p in seg.pages
-    )
-    if not (problems or low_ocr):
+    if not problems:
         return best
-    images = _images(seg)
+    images = images or _images(seg)
     if not images:
         return best
-    note = "Re-read these from the page images: " + (
-        "; ".join(problems) if problems else "the OCR text of these pages has low confidence"
-    )
+    note = "Re-read these from the page images: " + "; ".join(problems)
     try:
-        ex2, result2 = _call(router, "recheck_v1", text, ctx, note=note, images=images)
+        ex2, result2 = _call(
+            router, "recheck_v1", text, ctx, note=note, images=images, purpose="recheck"
+        )
     except BudgetExceeded:
         return best
     findings2 = check_all(ex2, page_texts, page_range)
-    rank = (len(findings2), bool(arithmetic_problems(ex2)))
-    log.info("extract.rechecked", findings_before=len(best.findings), findings_after=rank[0])
-    if rank < (len(best.findings), bool(problems)):
+    adds_up = not arithmetic_problems(ex2)
+    new_key = (not adds_up, len(findings2)) if scanned else (len(findings2), not adds_up)
+    old_key = (True, len(best.findings)) if scanned else (len(best.findings), True)
+    log.info("extract.rechecked", findings_before=len(best.findings),
+             findings_after=len(findings2), adds_up=adds_up)  # fmt: skip
+    if new_key < old_key:
         return Extracted(ex2, findings2, [result, result2], rechecked=True)
     best.results.append(result2)
     best.rechecked = True
@@ -331,7 +335,7 @@ def extract_segment(
     out = extract(seg, first, last, router, ctx)
     from app.pipeline.ingest import lock_run
 
-    prompt = load_prompt("extract_v1")
+    prompt = load_prompt(EXTRACT_PROMPT)
     last_result = out.results[-1] if out.results else None
     values = invoice_values(out.extraction) | {
         "page_start": first,

@@ -12,11 +12,14 @@ from typing import Literal
 
 from rapidfuzz import fuzz
 
-from app.ai.normalize import amount_candidates, to_decimal
+from app.ai.normalize import amount_candidates, normalize_currency, to_decimal
 from app.ai.schema import AMOUNT_FIELDS, FIELDS, AmountField, InvoiceExtraction, TextField
 
 MIN_SCORE = 90.0
-Reason = Literal["no_evidence", "page_outside_segment", "evidence_not_found", "amount_mismatch"]
+Reason = Literal[
+    "no_evidence", "page_outside_segment", "evidence_not_found", "amount_mismatch",
+    "currency_not_shown",
+]  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,10 @@ def check_field(
             a.copy_abs() for a in amount_candidates(needle)
         }:
             return GroundingFinding(name, "amount_mismatch")
+    # A currency inferred from the country (evidence "8,91") is not printed: say so.
+    shown = normalize_currency(needle) is not None or bool({"$", "¥", "￥"} & set(needle))
+    if name == "currency" and not shown:
+        return GroundingFinding(name, "currency_not_shown")
     return None
 
 
