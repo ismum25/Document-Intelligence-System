@@ -42,7 +42,7 @@ export function useEventStream(url: string | null, onMessage: (message: StreamMe
     const seen = new Map<string, string>();
 
     const invalidate = (event: ProgressEvent) => {
-      const key = `${event.status}|${event.stage}`;
+      const key = `${event.status}|${event.stage}|${event.pages_done}|${event.page_count}`;
       if (seen.get(event.document_id) === key) return;
       seen.set(event.document_id, key);
       void queryClient.invalidateQueries({ queryKey: ["document", event.document_id] });
@@ -53,7 +53,13 @@ export function useEventStream(url: string | null, onMessage: (message: StreamMe
       source = new EventSource(url, { withCredentials: true });
       source.addEventListener("snapshot", (e) => {
         attempt = 0;
-        handler.current({ type: "snapshot", data: JSON.parse((e as MessageEvent).data) });
+        const data: StreamMessage & { type: "snapshot" } = {
+          type: "snapshot",
+          data: JSON.parse((e as MessageEvent).data),
+        };
+        handler.current(data);
+        if ("documents" in data.data) data.data.documents.forEach(invalidate);
+        else invalidate(data.data);
       });
       source.addEventListener("progress", (e) => {
         const data = JSON.parse((e as MessageEvent).data) as ProgressEvent;
