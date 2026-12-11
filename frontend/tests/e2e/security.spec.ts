@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
+test("the logo is available before sign-in", async ({ request }) => {
+  const response = await request.get("/docintel.svg", { maxRedirects: 0 });
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("image/svg+xml");
+  expect(await response.text()).toContain("<svg");
+});
+
 test("pages carry a nonce CSP and the hardening headers", async ({ request }) => {
   const response = await request.get("/login");
   expect(response.status()).toBe(200);

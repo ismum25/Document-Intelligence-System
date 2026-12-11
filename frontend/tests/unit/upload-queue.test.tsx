@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -73,6 +73,7 @@ describe("UploadQueue", () => {
     render(wrap(<BatchRows batch={{ key: "batch-1", files: [file] }} />));
     expect(await screen.findByText("Waiting to start")).toBeInTheDocument();
     expect(uploadBatch).toHaveBeenCalledWith([file], "batch-1", expect.any(Function));
+    await waitFor(() => expect(FakeEventSource.last).not.toBeNull());
     const stream = FakeEventSource.last!;
     expect(stream.url).toBe("/api/v1/batches/b1/events");
     stream.emit("progress", {
