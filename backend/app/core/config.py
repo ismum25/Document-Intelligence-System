@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.8-flash"
     gemini_small_model: str = "gemini-3.5-flash-lite"
+    # Optional second Gemini model on the same key, tried right after GEMINI_MODEL (provider
+    # "gemini-fallback"): quotas and overloads are per model, so it survives either.
+    gemini_fallback_model: str | None = None
     openrouter_api_key: SecretStr | None = None
     openrouter_model: str = "openai/gpt-4o-mini"
     llm_providers: list[LLMProviderName] = ["gemini", "openrouter"]
@@ -59,6 +62,8 @@ class Settings(BaseSettings):
     llm_daily_budget_usd: Decimal = Field(default=Decimal("5"), gt=0)
     llm_price_table: list[PriceEntry] = []
     llm_timeout_s: PositiveInt = 45
+    # Requests per minute per provider (e.g. {"gemini": 8} for a free-tier key); none = no pacing.
+    llm_rpm: dict[str, NonNegativeInt] = {}
     # Per document: at most 3 x segments + 10 calls and this many tokens (in + out).
     llm_max_tokens_per_document: PositiveInt = 400_000
     # Gemini 3 "thinking_level"; empty sends none (for models that reject the setting).

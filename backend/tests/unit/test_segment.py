@@ -188,3 +188,15 @@ def _status_error(code: int) -> openai.APIStatusError:
 def test_openrouter_error_mapping(error: Exception, expected: type[Exception]) -> None:
     with pytest.raises(expected):
         _openrouter(error).call(REQ)
+
+
+def test_portuguese_receipts_split_by_number() -> None:
+    first = (
+        "100% ACORES\nAna & Fernando Freixo, Lda\nFATURA SIMPLIFICADA\n"
+        "Fatura Simplificada Nr: FS 102/00049191\nTOTAL 9,98"
+    )
+    second = (
+        "HIPER CHINA\nSaltiglobo Lda\nFatura Simplificada Nr: FS 102/00049200\nTotal: 5.00Euros"
+    )
+    assert features(first).title and features(first).numbers == {"FS10200049191"}
+    assert boundary(features(first), features(second)) is True

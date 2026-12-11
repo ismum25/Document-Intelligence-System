@@ -21,7 +21,41 @@ TOTAL_TOLERANCE = Decimal("0.01")
 LINES_PER_ITEM_TOLERANCE = Decimal("0.01")
 LINES_RELATIVE_TOLERANCE = Decimal("0.005")  # 0.5% of the subtotal
 TAX_RATE_SLACK_PP = Decimal("0.5")  # percentage points around a common rate
-COMMON_TAX_RATES = tuple(Decimal(r) for r in (0, 5, 7, 10, 12, 15, 19, 20, 21, 25))
+# Standard and reduced VAT/GST rates in common use (EU incl. PT 6/13/23, UK, CH, IN 5/12/18/28).
+COMMON_TAX_RATES = tuple(
+    Decimal(r)
+    for r in (
+        "0",
+        "2.5",
+        "3",
+        "4",
+        "5",
+        "5.5",
+        "6",
+        "7",
+        "7.7",
+        "8",
+        "8.1",
+        "9",
+        "10",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "18",
+        "19",
+        "20",
+        "21",
+        "22",
+        "23",
+        "24",
+        "25",
+        "27",
+        "28",
+    )
+)
 EARLIEST_DATE = date(2000, 1, 1)
 REQUIRED_FIELDS = ("invoice_number", "invoice_date", "supplier_name", "total", "currency")
 FIELD_LABELS = {
@@ -187,15 +221,41 @@ def line_item_math(inv: InvoiceData, ctx: Context) -> list[Issue]:
     return issues
 
 
+def _close(lines_total: Decimal, target: Decimal, count: int) -> bool:
+    tolerance = max(LINES_PER_ITEM_TOLERANCE * count, abs(target) * LINES_RELATIVE_TOLERANCE)
+    return abs(lines_total - target) <= tolerance
+
+
+def lines_include_tax(
+    amounts: list[Decimal], subtotal: Decimal, tax: Decimal | None, total: Decimal | None
+) -> bool:
+    """Lines priced with tax included (most till receipts): they add up to the total, not
+    the subtotal."""
+    lines_total, n = sum(amounts, Decimal(0)), len(amounts)
+    return (
+        tax is not None
+        and total is not None
+        and not _close(lines_total, subtotal, n)
+        and _close(lines_total, total, n)
+    )
+
+
+def lines_reconcile(
+    amounts: list[Decimal], subtotal: Decimal, tax: Decimal | None, total: Decimal | None
+) -> bool:
+    """Line amounts add up to the subtotal (net prices) or, tax included, to the total."""
+    lines_total = sum(amounts, Decimal(0))
+    return _close(lines_total, subtotal, len(amounts)) or lines_include_tax(
+        amounts, subtotal, tax, total
+    )
+
+
 def lines_ne_subtotal(inv: InvoiceData, ctx: Context) -> list[Issue]:
     amounts = [ln.amount for ln in inv.lines if ln.amount is not None]
     if not amounts or inv.subtotal is None:
         return []
     lines_total = sum(amounts, Decimal(0))
-    tolerance = max(
-        LINES_PER_ITEM_TOLERANCE * len(amounts), abs(inv.subtotal) * LINES_RELATIVE_TOLERANCE
-    )
-    if abs(lines_total - inv.subtotal) <= tolerance:
+    if lines_reconcile(amounts, inv.subtotal, inv.tax, inv.total):
         return []
     c = inv.currency
     return [Issue("LINES_NE_SUBTOTAL", "error", "subtotal",
@@ -277,6 +337,7 @@ _GROUNDING_TEXT = {
     "page_outside_segment": "cites a page outside this invoice",
     "evidence_not_found": "couldn't be found on the cited page",
     "amount_mismatch": "doesn't match the amount printed in its evidence",
+    "currency_not_shown": "isn't printed: its evidence has no currency code or symbol",
 }
 
 

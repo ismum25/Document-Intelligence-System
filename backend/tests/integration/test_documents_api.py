@@ -164,6 +164,7 @@ async def test_results_tape_is_server_computed(reviewer: LoggedIn, db: AsyncSess
         "computed_total": "119.1200",
         "total": "119.1200",
         "lines_vs_subtotal": "0.0000",
+        "lines_include_tax": False,
         "total_difference": "0.0000",
     }
     assert inv["line_items"][0]["amount"] == "0.1000"  # strings, never floats

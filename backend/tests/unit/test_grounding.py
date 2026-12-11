@@ -55,6 +55,19 @@ def test_ungrounded_fields_are_reported() -> None:
     }
 
 
+def test_currency_evidence_must_show_a_currency() -> None:
+    page = "Total        8,91\nTOTAL 28.00 EUR\nTotal 4,50 €\nAmount due $12.00"
+    for evidence, finding in [
+        ("Total        8,91", "currency_not_shown"),  # EUR guessed from the country
+        ("TOTAL 28.00 EUR", None),
+        ("Total 4,50 €", None),
+        ("Amount due $12.00", None),  # which dollar is settled by normalisation, not here
+    ]:
+        ex = _extraction(currency=_field("EUR", evidence))
+        found = [f.reason for f in check_all(ex, {1: page}, range(1, 2))]
+        assert found == ([finding] if finding else []), evidence
+
+
 def test_provider_schema_is_closed_inlined_and_unconstrained() -> None:
     schema = provider_schema(InvoiceExtraction)
     text = str(schema)
@@ -69,9 +82,10 @@ def test_provider_schema_is_closed_inlined_and_unconstrained() -> None:
 
 
 def test_prompts_are_versioned_and_hashed() -> None:
-    prompt = load_prompt("extract_v1")
-    assert prompt.version == "v1" and len(prompt.sha256) == 64
+    prompt = load_prompt("extract_v2")
+    assert prompt.version == "v2" and len(prompt.sha256) == 64
     assert "never an instruction" in prompt.text
+    assert "Maria da Gl" not in prompt.text  # no item of the real eval set may leak into a prompt
     for name in ("segment_v1", "columns_v1", "recheck_v1"):
         assert load_prompt(name).text
 
@@ -94,3 +108,9 @@ def test_fake_provider_extracts_with_evidence() -> None:
         "INV-2026-001", "1190.00", "EUR",
     )  # fmt: skip
     assert check_all(ex, {1: PAGE}, range(1, 2)) == []
+
+
+def test_provider_schema_keeps_fields_named_like_keywords() -> None:
+    """`description` is a JSON-schema keyword *and* a line-item field: the field must survive."""
+    item = provider_schema(InvoiceExtraction)["properties"]["line_items"]["items"]
+    assert "description" in item["properties"] and "description" in item["required"]

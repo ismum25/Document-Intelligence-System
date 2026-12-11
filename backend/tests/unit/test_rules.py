@@ -115,9 +115,12 @@ def test_missing_tax_is_not_a_mismatch() -> None:
 
 def test_tax_rate_unusual() -> None:
     assert "TAX_RATE_UNUSUAL" not in codes(CLEAN)  # 20%
-    inv = replace(CLEAN, tax=D("33.00"), total=D("233.00"))  # 16.5%
+    inv = replace(CLEAN, tax=D("66.00"), total=D("266.00"))  # 33%
     (issue,) = [i for i in run_rules(inv, CTX) if i.code == "TAX_RATE_UNUSUAL"]
-    assert issue.severity == "warning" and "16.5%" in issue.message
+    assert issue.severity == "warning" and "33.0%" in issue.message
+    assert "TAX_RATE_UNUSUAL" not in codes(
+        replace(CLEAN, tax=D("46.00"), total=D("246.00"))
+    )  # 23% PT
 
 
 def test_duplicates_and_files() -> None:
@@ -175,3 +178,28 @@ def test_review_status(make_settings: Any) -> None:
 
 def test_every_rule_code_is_registered() -> None:
     assert len(rules.RULES) == 15
+
+
+def test_receipt_lines_may_include_tax() -> None:
+    """Till receipts print gross line prices: the lines add up to the total, not the subtotal."""
+    receipt = replace(
+        CLEAN, subtotal=D("9.92"), tax=D("2.28"), total=D("12.20"),
+        lines=(Line(0, "Brushing", D("1"), D("10.00"), D("10.00")),
+               Line(1, "Lavagem", D("1"), D("2.20"), D("2.20"))),
+    )  # fmt: skip
+    assert "LINES_NE_SUBTOTAL" not in codes(receipt)
+    wrong = replace(receipt, lines=(Line(0, "Brushing", D("1"), D("10.00"), D("10.00")),))
+    assert "LINES_NE_SUBTOTAL" in codes(wrong)  # 10.00 matches neither 9.92 nor 12.20
+
+
+def test_tape_marks_lines_priced_with_tax() -> None:
+    from app.db.models import Invoice, LineItem
+    from app.schemas.invoices import tape_of
+
+    receipt = Invoice(subtotal=D("103.25"), tax=D("23.75"), total=D("127.00"))
+    gross = [LineItem(amount=D("52.00")), LineItem(amount=D("75.00"))]
+    assert tape_of(receipt, gross).lines_include_tax
+    net = Invoice(subtotal=D("127.00"), tax=D("29.21"), total=D("156.21"))
+    assert not tape_of(net, gross).lines_include_tax  # lines match the subtotal
+    off = [LineItem(amount=D("52.00"))]
+    assert not tape_of(receipt, off).lines_include_tax  # matches nothing: a real mismatch

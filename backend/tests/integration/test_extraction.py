@@ -1,6 +1,7 @@
 """Phase 3 end to end (tasks inline, FakeProvider, real embeddings): segmentation, extraction,
 validation, duplicates, reconciliation, indexing, finalize, and the LLM failure paths."""
 
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -88,7 +89,7 @@ def test_digital_invoice_end_to_end(
     assert (inv.invoice_number, str(inv.total), inv.currency, inv.provider) == (
         number, "1190.0000", "EUR", "fake",
     )  # fmt: skip
-    assert inv.prompt_version == "v1" and inv.prompt_hash and inv.run_no == 1
+    assert inv.prompt_version == "v2" and inv.prompt_hash and inv.run_no == 1
     assert (inv.page_start, inv.page_end, inv.review_status) == (1, 1, "auto_approved")
     assert _issues(wsession, inv.id) == []
     assert "total" in inv.extraction["_meta"]["boxes"]  # evidence box for the viewer
@@ -245,3 +246,42 @@ def test_llm_failures_fail_the_document_with_a_code(
     assert document is not None and (document.status, document.error_code) == ("failed", code)
     expected_calls = 1 if code == "LLM_CONFIG_ERROR" else 2 * 4  # retry inside x 4 deliveries
     assert provider.calls == expected_calls
+
+
+class _Capturing:
+    """The fake extractor, recording what each call carried."""
+
+    name = "fake"
+
+    def __init__(self) -> None:
+        from app.ai.providers.fake import FakeProvider
+
+        self.inner = FakeProvider()
+        self.requests: list[LLMRequest] = []
+
+    def model_for(self, req: LLMRequest) -> str:
+        return "capturing"
+
+    def call(self, req: LLMRequest) -> LLMResult:
+        self.requests.append(req)
+        return self.inner.call(req)
+
+
+@pytest.mark.skipif(shutil.which("tesseract") is None, reason="container only")
+def test_scanned_pages_reach_the_model_with_their_images(
+    stored_doc: Callable[..., StoredDoc],
+    inline_tasks: Run,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """OCR misreads digits: scans and photos go to the model as images on the first call;
+    digital pages (text layer) go as text only."""
+    provider = _Capturing()
+    monkeypatch.setattr(router_module, "get_router", lambda: LLMRouter([provider]))
+    scan = stored_doc("scanned_invoice.pdf")
+    _ingest(scan.id)
+    first = next(r for r in provider.requests if r.purpose == "extract")
+    assert first.images and first.images[0][:4] == b"\x89PNG"
+    provider.requests.clear()
+    digital = stored_doc("digital_invoice.pdf")
+    _ingest(digital.id)
+    assert all(not r.images for r in provider.requests if r.purpose == "extract")

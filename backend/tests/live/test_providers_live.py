@@ -32,7 +32,7 @@ def _request(small: bool = False) -> LLMRequest:
         prompt = load_prompt("segment_v1").text
         return LLMRequest(system=prompt, user_content=content, schema_model=SegmentDecision,
                           purpose="segment", small=True, max_output_tokens=512)  # fmt: skip
-    prompt = load_prompt("extract_v1").text
+    prompt = load_prompt("extract_v2").text
     return LLMRequest(system=prompt, user_content=content, schema_model=InvoiceExtraction,
                       purpose="extract", timeout_s=60)  # fmt: skip
 

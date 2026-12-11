@@ -197,3 +197,59 @@ def test_per_document_call_budget(make_settings: Callable[..., Settings]) -> Non
     with pytest.raises(BudgetExceeded):
         router.call(REQ, ctx)
     router.call(REQ, CallContext(document_id=doc, run_no=2, segments=1))  # a new run, new budget
+
+
+def test_fallback_config_error_after_a_temporary_failure_is_retried_later() -> None:
+    """Gemini rate-limited, OpenRouter out of credits (402): retry the task, don't fail the file."""
+    gemini = Scripted("gemini", [ProviderRateLimited("429")])
+    openrouter = Scripted("openrouter", [ProviderConfigError("http 402")])
+    with pytest.raises(ProviderRetryable):
+        _router(gemini, openrouter).call(REQ)
+
+
+def test_fallback_config_error_while_the_primary_circuit_is_open_is_retried_later() -> None:
+    """Gemini skipped (circuit open after 429s), OpenRouter 402: still a temporary outage."""
+    circuit = CircuitBreaker(fakeredis.FakeRedis(decode_responses=True), "gemini", threshold=1)
+    circuit.record_failure()
+    gemini = Scripted("gemini", [OK])
+    openrouter = Scripted("openrouter", [ProviderConfigError("http 402")])
+    with pytest.raises(ProviderRetryable):
+        _router(gemini, openrouter, circuits={"gemini": circuit}).call(REQ)
+    assert gemini.calls == []
+
+
+def test_pacer_waits_for_the_next_minute() -> None:
+    from app.ai.router import Pacer
+
+    now = [600.0]  # 10 s into a minute
+    waits: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        waits.append(seconds)
+        now[0] += seconds
+
+    pacer = Pacer(fakeredis.FakeRedis(decode_responses=True), {"gemini": 2}, sleep, lambda: now[0])
+    pacer.wait("gemini")
+    pacer.wait("gemini")
+    assert waits == []
+    pacer.wait("gemini")  # third call this minute: sleeps to the next minute, then goes
+    assert waits == [pytest.approx(60.1)]
+    pacer.wait("openrouter")  # no limit configured
+    assert len(waits) == 1
+
+
+def test_gemini_fallback_model_is_a_second_provider_right_after_gemini(
+    make_settings: Callable[..., Settings],
+) -> None:
+    from app.ai.router import build_providers
+
+    key = "k" * 20
+    plain = make_settings(llm_providers=["gemini"], gemini_api_key=key)
+    assert [p.name for p in build_providers(plain)] == ["gemini"]
+    settings = make_settings(
+        llm_providers=["gemini", "openrouter"], gemini_api_key=key, openrouter_api_key=key,
+        gemini_model="flash-a", gemini_fallback_model="flash-b",
+    )  # fmt: skip
+    providers = build_providers(settings)
+    assert [p.name for p in providers] == ["gemini", "gemini-fallback", "openrouter"]
+    assert [getattr(p, "model", None) for p in providers[:2]] == ["flash-a", "flash-b"]

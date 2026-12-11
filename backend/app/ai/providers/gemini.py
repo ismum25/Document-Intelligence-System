@@ -41,7 +41,9 @@ class GeminiProvider:
         small_model: str,
         thinking_level: str = "low",
         client: genai.Client | None = None,
+        name: str = "gemini",
     ) -> None:
+        self.name = name
         self.model = model
         self.small_model = small_model
         self.thinking_level = thinking_level
@@ -63,7 +65,11 @@ class GeminiProvider:
             thinking_config=types.ThinkingConfig(thinking_level=cast(Any, self.thinking_level))
             if self.thinking_level
             else None,
-            http_options=types.HttpOptions(timeout=int(req.timeout_s * 1000)),
+            # One attempt: the router owns retries and fallback (the SDK would otherwise retry
+            # 5xx and timeouts itself, multiplying the wait before a fallback).
+            http_options=types.HttpOptions(
+                timeout=int(req.timeout_s * 1000), retry_options=types.HttpRetryOptions(attempts=1)
+            ),
         )
         started = time.perf_counter()
         try:

@@ -42,11 +42,16 @@ log = structlog.get_logger(__name__)
 
 Enqueue = Callable[..., None]
 MAX_TIEBREAKS = 30
-TITLE_LINES = 6
-_TITLE = re.compile(r"(?i)\b(invoice|tax invoice|rechnung|facture|factura|fattura)\b")
+TITLE_LINES = 12  # till receipts print a long shop header before the title
+_TITLE = re.compile(
+    r"(?i)\b(invoice|tax invoice|rechnung|facture|factura|fatura|fattura|recibo|receipt)\b"
+)
+# Same-line whitespace only ([ \t], never \s): a label must not pair with a word on the next
+# line. The number may carry a short series prefix ("FS 102/00049191") and contains a digit.
 _NUMBER = re.compile(
-    r"(?i)\b(?:invoice|inv|rechnung|facture|bill)\b\.?\s*(?:no\.?|nr\.?|number|num|#)?\s*[:#.]?\s*"
-    r"([A-Z0-9][A-Z0-9\-/.]{1,30}[A-Z0-9])"
+    r"(?i)\b(?:invoice|inv|rechnung|facture|factura|fatura|bill)\b\.?[ \t]*"
+    r"(?:simplificada[ \t]*)?(?:no\.?|nr\.?|n[º°o]\.?|number|num|#)?[ \t]*[:#.]?[ \t]*"
+    r"((?:[A-Z]{1,4}[ \t])?[A-Z0-9][A-Z0-9\-/.]*\d[A-Z0-9\-/.]*)"
 )
 _MARKER = re.compile(r"(?i)\b(?:page|seite|page)\s+(\d{1,4})\s*(?:of|/|von|sur)\s*(\d{1,4})\b")
 _TOTALS = re.compile(

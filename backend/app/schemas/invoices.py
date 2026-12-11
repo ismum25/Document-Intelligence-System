@@ -10,6 +10,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.db.models import Invoice, LineItem, ValidationIssue
+from app.validation.rules import lines_include_tax
 
 
 def dec(value: Decimal | None) -> str | None:
@@ -46,6 +47,8 @@ class TapeOut(BaseModel):
     computed_total: str | None
     total: str | None
     lines_vs_subtotal: str | None
+    # Lines priced with tax included: they match the printed total, not the subtotal.
+    lines_include_tax: bool = False
     total_difference: str | None
 
 
@@ -95,6 +98,9 @@ def tape_of(invoice: Invoice, lines: list[LineItem]) -> TapeOut:
         lines_vs_subtotal=dec(lines_total - invoice.subtotal)
         if lines_total is not None and invoice.subtotal is not None
         else None,
+        lines_include_tax=bool(amounts)
+        and invoice.subtotal is not None
+        and lines_include_tax(amounts, invoice.subtotal, invoice.tax, invoice.total),
         total_difference=dec(computed - invoice.total)
         if computed is not None and invoice.total is not None
         else None,
