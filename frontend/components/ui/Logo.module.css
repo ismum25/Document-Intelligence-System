@@ -1,0 +1,11 @@
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  line-height: 1;
+  white-space: nowrap;
+}
+.logo img {
+  display: block;
+  flex: none;
+}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { Logo } from "@/components/ui/Logo";
 import { api, goToLogin, setCsrfToken } from "@/lib/api/client";
 import { SessionProvider, useSession } from "@/lib/session";
 import styles from "./AppShell.module.css";
@@ -26,7 +27,7 @@ function Bar() {
   return (
     <header className={styles.bar}>
       <Link href="/inbox" className={styles.brand}>
-        DocIntel
+        <Logo />
       </Link>
       <nav aria-label="Main" className={styles.nav}>
         {NAV.map((item) => (

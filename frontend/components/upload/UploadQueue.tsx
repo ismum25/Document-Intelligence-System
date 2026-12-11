@@ -12,7 +12,7 @@ import styles from "./upload.module.css";
 
 export type QueuedBatch = { key: string; files: File[] };
 
-type Row = {
+export type UploadRow = {
   id: string;
   name: string;
   size: number;
@@ -24,6 +24,8 @@ type Row = {
   detail?: string | null;
   errorCode?: string | null;
 };
+
+type Row = UploadRow;
 
 function Progress({ value }: { value: number }) {
   return (
@@ -41,10 +43,20 @@ function Progress({ value }: { value: number }) {
 }
 
 /** One uploaded batch: XHR upload with progress, then live processing state over SSE. */
-export function BatchRows({ batch }: { batch: QueuedBatch }) {
+export function BatchRows({
+  batch,
+  selectedId,
+  onSelect,
+  onRowsChange,
+}: {
+  batch: QueuedBatch;
+  selectedId?: string;
+  onSelect?: (row: UploadRow) => void;
+  onRowsChange?: (key: string, rows: UploadRow[], fraction: number) => void;
+}) {
   const [rows, setRows] = useState<Row[]>(() =>
     batch.files.map((f, i) => ({
-      id: `${i}:${f.name}:${f.size}:${f.lastModified}`,
+      id: `${batch.key}:${i}`,
       name: f.name,
       size: f.size,
       status: "uploading",
@@ -58,8 +70,13 @@ export function BatchRows({ batch }: { batch: QueuedBatch }) {
   const [failure, setFailure] = useState<string | null>(null);
   const started = useRef(false);
 
+  useEffect(() => {
+    onRowsChange?.(batch.key, rows, fraction);
+  }, [batch.key, rows, fraction, onRowsChange]);
+
   const send = useCallback(() => {
     setFailure(null);
+    setFraction(0);
     setRows((current) => current.map((r) => ({ ...r, status: "uploading" })));
     uploadBatch(batch.files, batch.key, (loaded, total) => setFraction(loaded / total))
       .then((out) => {
@@ -122,14 +139,40 @@ export function BatchRows({ batch }: { batch: QueuedBatch }) {
   return (
     <>
       {rows.map((row) => (
-        <tr key={row.id}>
-          <td className={styles.name}>{row.name}</td>
+        <tr key={row.id} data-selected={selectedId === row.id || undefined}>
+          <td className={styles.name}>
+            {onSelect ? (
+              <button
+                type="button"
+                className={styles.fileSelect}
+                aria-pressed={selectedId === row.id}
+                onClick={() => onSelect(row)}
+                title={row.name}
+              >
+                {row.name}
+              </button>
+            ) : (
+              row.name
+            )}
+          </td>
           <td className="num">{formatBytes(row.size)}</td>
           <td>
             <RowState row={row} fraction={fraction} failure={failure} />
           </td>
           <td className={styles.actions}>
-            <RowAction row={row} onRetry={send} />
+            <RowAction
+              row={row}
+              onRetry={send}
+              onReprocessed={() =>
+                setRows((current) =>
+                  current.map((r) =>
+                    r.id === row.id
+                      ? { ...r, status: "queued", stage: null, pagesDone: 0, errorCode: null }
+                      : r,
+                  ),
+                )
+              }
+            />
           </td>
         </tr>
       ))}
@@ -171,7 +214,15 @@ function RowState({
   );
 }
 
-function RowAction({ row, onRetry }: { row: Row; onRetry: () => void }) {
+function RowAction({
+  row,
+  onRetry,
+  onReprocessed,
+}: {
+  row: Row;
+  onRetry: () => void;
+  onReprocessed: () => void;
+}) {
   const [state, setState] = useState<"idle" | "sent" | "refused">("idle");
   if (row.status === "upload_failed") {
     return (
@@ -197,6 +248,8 @@ function RowAction({ row, onRetry }: { row: Row; onRetry: () => void }) {
                 params: { path: { document_id: row.documentId! }, query: {} },
               }),
             );
+            setState("idle");
+            onReprocessed();
           } catch {
             setState("refused");
           }

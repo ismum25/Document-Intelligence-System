@@ -13,6 +13,8 @@ const PATHS = {
   search: "M7 12a5 5 0 100-10 5 5 0 000 10zM10.6 10.6l3.4 3.4",
   refresh: "M13 3.5v3h-3M3 12.5v-3h3M12.4 6.5A5 5 0 004 5M3.6 9.5A5 5 0 0012 11",
   file: "M4 1.5h5l3.5 3.5v9.5h-8.5zM9 1.5V5h3.5",
+  pause: "M5.5 3v10M10.5 3v10",
+  play: "M5 2.5l8 5.5-8 5.5z",
   expand: "M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10",
 } as const;
 
