@@ -68,6 +68,7 @@ export function invoice(overrides: Partial<InvoiceOut> = {}): InvoiceOut {
       computed_total: "240.0000",
       total: "260.0000",
       lines_vs_subtotal: "0.0000",
+      lines_include_tax: false,
       total_difference: "-20.0000",
     },
     ...overrides,

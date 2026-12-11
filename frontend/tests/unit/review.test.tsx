@@ -32,6 +32,31 @@ describe("ReconciliationTape", () => {
     expect(screen.queryByTitle("Doesn't add up")).toBeNull();
   });
 
+  it("shows receipt lines priced with tax as matching the total, not as a mismatch", () => {
+    const receipt = invoice({
+      subtotal: "103.2500",
+      tax: "23.7500",
+      total: "127.0000",
+      tape: {
+        ...invoice().tape,
+        lines_total: "127.0000",
+        subtotal: "103.2500",
+        tax: "23.7500",
+        computed_total: "127.0000",
+        total: "127.0000",
+        lines_vs_subtotal: "23.7500",
+        lines_include_tax: true,
+        total_difference: "0.0000",
+      },
+    });
+    const rows = buildTape(receipt);
+    expect(rows.some((r) => r.kind === "entry" && r.key === "lines-diff")).toBe(false);
+    render(<ReconciliationTape invoice={receipt} selected={null} onSelect={() => {}} />);
+    expect(screen.getByText("Lines incl. tax = total")).toBeInTheDocument();
+    expect(screen.queryByTitle("Doesn't add up")).toBeNull();
+    expect(screen.getByText(/adds up/)).toBeInTheDocument();
+  });
+
   it("selects a row's field on click", async () => {
     const onSelect = vi.fn();
     render(<ReconciliationTape invoice={invoice()} selected={null} onSelect={onSelect} />);

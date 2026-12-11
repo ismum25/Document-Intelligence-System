@@ -15,7 +15,7 @@ export interface paths {
          * Health
          * @description Always 200 while the process is serving.
          */
-        get: operations["health_api_v1_health_head"];
+        get: operations["health_api_v1_health_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -24,7 +24,7 @@ export interface paths {
          * Health
          * @description Always 200 while the process is serving.
          */
-        head: operations["health_api_v1_health_head"];
+        head: operations["health_api_v1_health_get"];
         patch?: never;
         trace?: never;
     };
@@ -831,6 +831,11 @@ export interface components {
             total: string | null;
             /** Lines Vs Subtotal */
             lines_vs_subtotal: string | null;
+            /**
+             * Lines Include Tax
+             * @default false
+             */
+            lines_include_tax: boolean;
             /** Total Difference */
             total_difference: string | null;
         };
@@ -877,7 +882,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    health_api_v1_health_head: {
+    health_api_v1_health_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -899,7 +904,7 @@ export interface operations {
             };
         };
     };
-    health_api_v1_health_head: {
+    health_api_v1_health_get: {
         parameters: {
             query?: never;
             header?: never;
