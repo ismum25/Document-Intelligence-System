@@ -1,0 +1,20 @@
+<testsuites id="" name="" tests="6" failures="0" skipped="0" errors="0" time="21.592178">
+<testsuite name="live-preview.spec.ts" timestamp="2026-12-11T17:50:11.447Z" hostname="" tests="1" failures="0" skipped="0" time="6.777" errors="0">
+<testcase name="live previews follow real page availability and support pause and manual navigation" classname="live-preview.spec.ts" time="6.777">
+</testcase>
+</testsuite>
+<testsuite name="review-flow.spec.ts" timestamp="2026-12-11T17:50:11.447Z" hostname="" tests="1" failures="0" skipped="0" time="12.307" errors="0">
+<testcase name="upload a mixed batch, review and correct an invoice, approve it, find it in search" classname="review-flow.spec.ts" time="12.307">
+</testcase>
+</testsuite>
+<testsuite name="security.spec.ts" timestamp="2026-12-11T17:50:11.447Z" hostname="" tests="4" failures="0" skipped="0" time="1.342" errors="0">
+<testcase name="the logo is available before sign-in" classname="security.spec.ts" time="0.081">
+</testcase>
+<testcase name="pages carry a nonce CSP and the hardening headers" classname="security.spec.ts" time="0.042">
+</testcase>
+<testcase name="signed-out visitors are sent to sign in" classname="security.spec.ts" time="0.277">
+</testcase>
+<testcase name="signing out invalidates the session on the server" classname="security.spec.ts" time="0.942">
+</testcase>
+</testsuite>
+</testsuites>

@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="20" failures="0" errors="0" time="0.793600931">
+    <testsuite name="tests/unit/format.test.ts" timestamp="2026-12-11T18:00:07.307Z" hostname="Ismum" tests="4" failures="0" errors="0" skipped="0" time="0.022444622">
+        <testcase classname="tests/unit/format.test.ts" name="formatAmount &gt; formats the decimal string exactly, never through a float" time="0.013389562">
+        </testcase>
+        <testcase classname="tests/unit/format.test.ts" name="formatAmount &gt; follows the currency&apos;s minor units and shows extra precision only when present" time="0.001072731">
+        </testcase>
+        <testcase classname="tests/unit/format.test.ts" name="formatAmount &gt; handles quantities, signs and dates as text" time="0.003724753">
+        </testcase>
+        <testcase classname="tests/unit/format.test.ts" name="validateField &gt; uses the API&apos;s rules" time="0.000932984">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/unit/processing-preview.test.tsx" timestamp="2026-12-11T18:00:07.308Z" hostname="Ismum" tests="4" failures="0" errors="0" skipped="0" time="0.265703027">
+        <testcase classname="tests/unit/processing-preview.test.tsx" name="ProcessingPreview &gt; follows new pages in order and lets the user pause, navigate and resume" time="0.184637038">
+        </testcase>
+        <testcase classname="tests/unit/processing-preview.test.tsx" name="ProcessingPreview &gt; explains spreadsheet previews and offers the extracted result" time="0.031815452">
+        </testcase>
+        <testcase classname="tests/unit/processing-preview.test.tsx" name="ProcessingPreview &gt; recovers from an image-load failure without losing page controls" time="0.02088217">
+        </testcase>
+        <testcase classname="tests/unit/processing-preview.test.tsx" name="ProcessingPreview &gt; bounds navigation for a large document" time="0.025243324">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/unit/review.test.tsx" timestamp="2026-12-11T18:00:07.310Z" hostname="Ismum" tests="7" failures="0" errors="0" skipped="0" time="0.309300756">
+        <testcase classname="tests/unit/review.test.tsx" name="ReconciliationTape &gt; ticks what adds up and shows the exact difference in red" time="0.124793915">
+        </testcase>
+        <testcase classname="tests/unit/review.test.tsx" name="ReconciliationTape &gt; has no difference row when the invoice reconciles" time="0.011635717">
+        </testcase>
+        <testcase classname="tests/unit/review.test.tsx" name="ReconciliationTape &gt; shows receipt lines priced with tax as matching the total, not as a mismatch" time="0.011146878">
+        </testcase>
+        <testcase classname="tests/unit/review.test.tsx" name="ReconciliationTape &gt; selects a row&apos;s field on click" time="0.039612069">
+        </testcase>
+        <testcase classname="tests/unit/review.test.tsx" name="FieldEditor &gt; refuses a value the API would reject and saves a valid one" time="0.08219609">
+        </testcase>
+        <testcase classname="tests/unit/review.test.tsx" name="FieldEditor &gt; cancels on Escape and clears with an empty value" time="0.016445864">
+        </testcase>
+        <testcase classname="tests/unit/review.test.tsx" name="FieldList &gt; marks errors, evidence and missing values" time="0.019746451">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/unit/snippet.test.tsx" timestamp="2026-12-11T18:00:07.311Z" hostname="Ismum" tests="2" failures="0" errors="0" skipped="0" time="0.030979903">
+        <testcase classname="tests/unit/snippet.test.tsx" name="marks highlights and keeps document text as text" time="0.024787698">
+        </testcase>
+        <testcase classname="tests/unit/snippet.test.tsx" name="drops unbalanced markers" time="0.003074647">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/unit/upload-queue.test.tsx" timestamp="2026-12-11T18:00:07.311Z" hostname="Ismum" tests="3" failures="0" errors="0" skipped="0" time="0.165172623">
+        <testcase classname="tests/unit/upload-queue.test.tsx" name="UploadQueue &gt; goes from uploading to live processing to needs review" time="0.121530911">
+            <system-err>
+An update to BatchRows inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+An update to BatchRows inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+            </system-err>
+        </testcase>
+        <testcase classname="tests/unit/upload-queue.test.tsx" name="UploadQueue &gt; shows the server&apos;s reason for a rejected file" time="0.015605716">
+        </testcase>
+        <testcase classname="tests/unit/upload-queue.test.tsx" name="UploadQueue &gt; offers a retry with the same key when the upload fails" time="0.024962751">
+            <system-err>
+An update to BatchRows inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to BatchRows inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to BatchRows inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+An update to BatchRows inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to BatchRows inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+            </system-err>
+        </testcase>
+    </testsuite>
+</testsuites>
