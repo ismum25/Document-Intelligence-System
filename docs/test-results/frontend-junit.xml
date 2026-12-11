@@ -1,49 +1,57 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<testsuites name="vitest tests" tests="20" failures="0" errors="0" time="0.793600931">
-    <testsuite name="tests/unit/format.test.ts" timestamp="2026-12-11T18:00:07.307Z" hostname="Ismum" tests="4" failures="0" errors="0" skipped="0" time="0.022444622">
-        <testcase classname="tests/unit/format.test.ts" name="formatAmount &gt; formats the decimal string exactly, never through a float" time="0.013389562">
+<testsuites name="vitest tests" tests="23" failures="0" errors="0" time="0.969770491">
+    <testsuite name="tests/unit/format.test.ts" timestamp="2026-12-11T20:53:35.620Z" hostname="Ismum" tests="4" failures="0" errors="0" skipped="0" time="0.041513832">
+        <testcase classname="tests/unit/format.test.ts" name="formatAmount &gt; formats the decimal string exactly, never through a float" time="0.024261018">
         </testcase>
-        <testcase classname="tests/unit/format.test.ts" name="formatAmount &gt; follows the currency&apos;s minor units and shows extra precision only when present" time="0.001072731">
+        <testcase classname="tests/unit/format.test.ts" name="formatAmount &gt; follows the currency&apos;s minor units and shows extra precision only when present" time="0.001718058">
         </testcase>
-        <testcase classname="tests/unit/format.test.ts" name="formatAmount &gt; handles quantities, signs and dates as text" time="0.003724753">
+        <testcase classname="tests/unit/format.test.ts" name="formatAmount &gt; handles quantities, signs and dates as text" time="0.008399791">
         </testcase>
-        <testcase classname="tests/unit/format.test.ts" name="validateField &gt; uses the API&apos;s rules" time="0.000932984">
-        </testcase>
-    </testsuite>
-    <testsuite name="tests/unit/processing-preview.test.tsx" timestamp="2026-12-11T18:00:07.308Z" hostname="Ismum" tests="4" failures="0" errors="0" skipped="0" time="0.265703027">
-        <testcase classname="tests/unit/processing-preview.test.tsx" name="ProcessingPreview &gt; follows new pages in order and lets the user pause, navigate and resume" time="0.184637038">
-        </testcase>
-        <testcase classname="tests/unit/processing-preview.test.tsx" name="ProcessingPreview &gt; explains spreadsheet previews and offers the extracted result" time="0.031815452">
-        </testcase>
-        <testcase classname="tests/unit/processing-preview.test.tsx" name="ProcessingPreview &gt; recovers from an image-load failure without losing page controls" time="0.02088217">
-        </testcase>
-        <testcase classname="tests/unit/processing-preview.test.tsx" name="ProcessingPreview &gt; bounds navigation for a large document" time="0.025243324">
+        <testcase classname="tests/unit/format.test.ts" name="validateField &gt; uses the API&apos;s rules" time="0.001765129">
         </testcase>
     </testsuite>
-    <testsuite name="tests/unit/review.test.tsx" timestamp="2026-12-11T18:00:07.310Z" hostname="Ismum" tests="7" failures="0" errors="0" skipped="0" time="0.309300756">
-        <testcase classname="tests/unit/review.test.tsx" name="ReconciliationTape &gt; ticks what adds up and shows the exact difference in red" time="0.124793915">
+    <testsuite name="tests/unit/processing-preview.test.tsx" timestamp="2026-12-11T20:53:35.622Z" hostname="Ismum" tests="4" failures="0" errors="0" skipped="0" time="0.268872973">
+        <testcase classname="tests/unit/processing-preview.test.tsx" name="ProcessingPreview &gt; follows new pages in order and lets the user pause, navigate and resume" time="0.185307846">
         </testcase>
-        <testcase classname="tests/unit/review.test.tsx" name="ReconciliationTape &gt; has no difference row when the invoice reconciles" time="0.011635717">
+        <testcase classname="tests/unit/processing-preview.test.tsx" name="ProcessingPreview &gt; explains spreadsheet previews and offers the extracted result" time="0.029373545">
         </testcase>
-        <testcase classname="tests/unit/review.test.tsx" name="ReconciliationTape &gt; shows receipt lines priced with tax as matching the total, not as a mismatch" time="0.011146878">
+        <testcase classname="tests/unit/processing-preview.test.tsx" name="ProcessingPreview &gt; recovers from an image-load failure without losing page controls" time="0.022289236">
         </testcase>
-        <testcase classname="tests/unit/review.test.tsx" name="ReconciliationTape &gt; selects a row&apos;s field on click" time="0.039612069">
-        </testcase>
-        <testcase classname="tests/unit/review.test.tsx" name="FieldEditor &gt; refuses a value the API would reject and saves a valid one" time="0.08219609">
-        </testcase>
-        <testcase classname="tests/unit/review.test.tsx" name="FieldEditor &gt; cancels on Escape and clears with an empty value" time="0.016445864">
-        </testcase>
-        <testcase classname="tests/unit/review.test.tsx" name="FieldList &gt; marks errors, evidence and missing values" time="0.019746451">
+        <testcase classname="tests/unit/processing-preview.test.tsx" name="ProcessingPreview &gt; bounds navigation for a large document" time="0.028292939">
         </testcase>
     </testsuite>
-    <testsuite name="tests/unit/snippet.test.tsx" timestamp="2026-12-11T18:00:07.311Z" hostname="Ismum" tests="2" failures="0" errors="0" skipped="0" time="0.030979903">
-        <testcase classname="tests/unit/snippet.test.tsx" name="marks highlights and keeps document text as text" time="0.024787698">
+    <testsuite name="tests/unit/review.test.tsx" timestamp="2026-12-11T20:53:35.623Z" hostname="Ismum" tests="7" failures="0" errors="0" skipped="0" time="0.306258851">
+        <testcase classname="tests/unit/review.test.tsx" name="ReconciliationTape &gt; ticks what adds up and shows the exact difference in red" time="0.114480555">
         </testcase>
-        <testcase classname="tests/unit/snippet.test.tsx" name="drops unbalanced markers" time="0.003074647">
+        <testcase classname="tests/unit/review.test.tsx" name="ReconciliationTape &gt; has no difference row when the invoice reconciles" time="0.008430309">
+        </testcase>
+        <testcase classname="tests/unit/review.test.tsx" name="ReconciliationTape &gt; shows receipt lines priced with tax as matching the total, not as a mismatch" time="0.010425855">
+        </testcase>
+        <testcase classname="tests/unit/review.test.tsx" name="ReconciliationTape &gt; selects a row&apos;s field on click" time="0.044691598">
+        </testcase>
+        <testcase classname="tests/unit/review.test.tsx" name="FieldEditor &gt; refuses a value the API would reject and saves a valid one" time="0.088874849">
+        </testcase>
+        <testcase classname="tests/unit/review.test.tsx" name="FieldEditor &gt; cancels on Escape and clears with an empty value" time="0.017216045">
+        </testcase>
+        <testcase classname="tests/unit/review.test.tsx" name="FieldList &gt; marks errors, evidence and missing values" time="0.018458739">
         </testcase>
     </testsuite>
-    <testsuite name="tests/unit/upload-queue.test.tsx" timestamp="2026-12-11T18:00:07.311Z" hostname="Ismum" tests="3" failures="0" errors="0" skipped="0" time="0.165172623">
-        <testcase classname="tests/unit/upload-queue.test.tsx" name="UploadQueue &gt; goes from uploading to live processing to needs review" time="0.121530911">
+    <testsuite name="tests/unit/snippet.test.tsx" timestamp="2026-12-11T20:53:35.625Z" hostname="Ismum" tests="2" failures="0" errors="0" skipped="0" time="0.029524832">
+        <testcase classname="tests/unit/snippet.test.tsx" name="marks highlights and keeps document text as text" time="0.023278869">
+        </testcase>
+        <testcase classname="tests/unit/snippet.test.tsx" name="drops unbalanced markers" time="0.00308543">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/unit/specimen.test.tsx" timestamp="2026-12-11T20:53:35.625Z" hostname="Ismum" tests="3" failures="0" errors="0" skipped="0" time="0.152855234">
+        <testcase classname="tests/unit/specimen.test.tsx" name="sign-in specimen &gt; is an invoice whose sums really add up" time="0.003576955">
+        </testcase>
+        <testcase classname="tests/unit/specimen.test.tsx" name="sign-in specimen &gt; lights up where a tape line is printed while it is pointed at" time="0.127735101">
+        </testcase>
+        <testcase classname="tests/unit/specimen.test.tsx" name="ReconciliationTape preview &gt; reports the hovered row and clears it on leave" time="0.016810202">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/unit/upload-queue.test.tsx" timestamp="2026-12-11T20:53:35.626Z" hostname="Ismum" tests="3" failures="0" errors="0" skipped="0" time="0.170744769">
+        <testcase classname="tests/unit/upload-queue.test.tsx" name="UploadQueue &gt; goes from uploading to live processing to needs review" time="0.123470508">
             <system-err>
 An update to BatchRows inside a test was not wrapped in act(...).
 
@@ -69,9 +77,9 @@ This ensures that you&apos;re testing the behavior the user would see in the bro
 
             </system-err>
         </testcase>
-        <testcase classname="tests/unit/upload-queue.test.tsx" name="UploadQueue &gt; shows the server&apos;s reason for a rejected file" time="0.015605716">
+        <testcase classname="tests/unit/upload-queue.test.tsx" name="UploadQueue &gt; shows the server&apos;s reason for a rejected file" time="0.021320303">
         </testcase>
-        <testcase classname="tests/unit/upload-queue.test.tsx" name="UploadQueue &gt; offers a retry with the same key when the upload fails" time="0.024962751">
+        <testcase classname="tests/unit/upload-queue.test.tsx" name="UploadQueue &gt; offers a retry with the same key when the upload fails" time="0.02238611">
             <system-err>
 An update to BatchRows inside a test was not wrapped in act(...).
 

@@ -1,8 +1,8 @@
 
- RUN  v5.1.2 /home/mohammad-ismum/D/personal project/care guide/docintel/frontend
+ RUN  v5.1.2 frontend
 
- ✓ tests/unit/format.test.ts (4 tests) 22ms
- ✓ tests/unit/snippet.test.tsx (2 tests) 31ms
+ ✓ tests/unit/format.test.ts (4 tests) 42ms
+ ✓ tests/unit/snippet.test.tsx (2 tests) 30ms
 stderr | tests/unit/upload-queue.test.tsx > UploadQueue > goes from uploading to live processing to needs review
 An update to BatchRows inside a test was not wrapped in act(...).
 
@@ -27,6 +27,7 @@ act(() => {
 
 This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
 
+ ✓ tests/unit/specimen.test.tsx (3 tests) 153ms
 stderr | tests/unit/upload-queue.test.tsx > UploadQueue > offers a retry with the same key when the upload fails
 An update to BatchRows inside a test was not wrapped in act(...).
 
@@ -81,13 +82,13 @@ act(() => {
 
 This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
 
- ✓ tests/unit/upload-queue.test.tsx (3 tests) 165ms
- ✓ tests/unit/processing-preview.test.tsx (4 tests) 266ms
- ✓ tests/unit/review.test.tsx (7 tests) 309ms
+ ✓ tests/unit/upload-queue.test.tsx (3 tests) 171ms
+ ✓ tests/unit/processing-preview.test.tsx (4 tests) 269ms
+ ✓ tests/unit/review.test.tsx (7 tests) 306ms
 
- Test Files  5 passed (5)
-      Tests  20 passed (20)
-   Start at  00:00:05
-   Duration  1.32s (environment 60%, tests 17%, setup 14%, import 5%, transform 2%, worker 1%)
+ Test Files  6 passed (6)
+      Tests  23 passed (23)
+   Start at  02:53:34
+   Duration  1.55s (environment 60%, setup 15%, tests 14%, transform 6%, import 5%, worker 1%)
 
-JUNIT report written to /home/mohammad-ismum/D/personal project/care guide/docintel/docs/test-results/frontend-junit.xml
+JUNIT report written to docs/test-results/frontend-junit.xml
