@@ -9,7 +9,7 @@ PROVIDER ?= $(if $(shell grep -sE '^GEMINI_API_KEY=.+' .env),auto,fake)
 SPLIT ?= all
 
 .DEFAULT_GOAL := help
-.PHONY: help env up down logs ps migrate create-admin reprocess purge fixtures test test-web e2e gen-api-types test-live dataset seed eval lint typecheck audit
+.PHONY: help env up down logs ps migrate create-admin reprocess purge fixtures test test-web e2e gen-api-types test-live test-report dataset real-pack seed eval report lint typecheck audit
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -54,8 +54,23 @@ test: ## All tests except live ones, against throwaway Postgres + Redis (ARGS=..
 test-web: ## Frontend checks: Biome, tsc, Vitest
 	cd frontend && npm ci --no-audit --no-fund && npx biome ci . && npx tsc --noEmit && npx vitest run
 
-e2e: ## Playwright through Caddy against the running stack (make up first)
-	cd frontend && npx playwright test
+e2e: ## Playwright through Caddy against the running stack (make up first); JUnit in docs/test-results
+	@mkdir -p docs/test-results
+	cd frontend && PLAYWRIGHT_JUNIT_OUTPUT_NAME=../docs/test-results/e2e-junit.xml npx playwright test --reporter=list,junit
+
+walkthrough: ## Record docs/walkthrough/walkthrough.mp4 on a fresh demo stack (PYTHON= with Playwright; ~16 LLM calls)
+	frontend/tests/walkthrough/record.sh
+
+test-report: ## Backend + frontend suites -> docs/test-results/ (JUnit XML, coverage, summaries)
+	@mkdir -p docs/test-results
+	@# Runs as you, so the result files are yours; the container only writes to /tmp and /results.
+	@$(TEST_COMPOSE) run --rm --build --user "$$(id -u):$$(id -g)" -e COVERAGE_FILE=/tmp/.coverage \
+	  -v "$(CURDIR)/docs/test-results:/results" tests pytest -p no:cacheprovider -q \
+	  --junitxml=/results/backend-junit.xml --cov=app --cov-report=term \
+	  --cov-report=xml:/results/backend-coverage.xml 2>&1 | tee docs/test-results/backend-summary.txt; \
+	rc=$${PIPESTATUS[0]}; $(TEST_COMPOSE) down -v --remove-orphans >/dev/null 2>&1; exit $$rc
+	cd frontend && npx vitest run --reporter=default --reporter=junit \
+	  --outputFile.junit=../docs/test-results/frontend-junit.xml 2>&1 | tee ../docs/test-results/frontend-summary.txt
 
 gen-api-types: ## OpenAPI -> frontend/lib/api/schema.d.ts
 	cd backend && ENV=development DATABASE_URL=postgresql://x:x@localhost/x REDIS_URL=redis://x:x@localhost/0 \
@@ -71,18 +86,28 @@ test-live: env ## Tests that call real Gemini and OpenRouter (needs keys in .env
 dataset: ## Generate the labelled synthetic set (COUNT=150 SEED=7; STRESS=1 adds a 1,000-page file)
 	$(EVAL_RUN) eval.generate_dataset --count $(or $(COUNT),150) --seed $(or $(SEED),7) $(if $(STRESS),--stress)
 
+real-pack: ## Rebuild the 10-page combined PDF of the public real receipts (eval/dataset/real-public)
+	$(EVAL_RUN) eval.real_pack
+
 seed: ## Generate the set if needed and upload a 12-file sample (EVAL_EMAIL/EVAL_PASSWORD)
 	@test -f eval/dataset/synthetic/manifest.json || $(MAKE) dataset
 	$(EVAL_RUN) eval.run_eval --limit 12 --out ../eval/results/seed.json
 
 eval: ## Labelled set through the API -> eval/report.md (PROVIDER=fake|auto|gemini|openrouter SPLIT=all|heldout|real FORCE_OUTAGE=1)
-	@test -f eval/dataset/synthetic/manifest.json || $(MAKE) dataset
+	@if [ "$(SPLIT)" = real ]; then $(MAKE) --no-print-directory real-pack; \
+	  else test -f eval/dataset/synthetic/manifest.json || $(MAKE) dataset; fi
 	@# A provider other than auto restarts the worker with it (`make up` restores .env's setting).
 	@if [ "$(PROVIDER)" != auto ]; then LLM_PROVIDERS='["$(PROVIDER)"]' $(COMPOSE) up -d --wait worker; fi
 	@if [ -n "$(FORCE_OUTAGE)" ]; then $(COMPOSE) exec -T redis sh -c \
 	  'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli --user docintel --no-auth-warning SET circuit:gemini:open 1 EX 3600 >/dev/null'; fi
-	$(EVAL_RUN) eval.run_eval --split $(SPLIT) --provider $(PROVIDER) $(if $(FORCE_OUTAGE),--force-outage)
-	@LLM_PRICE_TABLE="$$(grep -sE '^LLM_PRICE_TABLE=' .env | cut -d= -f2-)" $(EVAL_RUN) eval.report
+	$(EVAL_RUN) eval.run_eval --split $(SPLIT) --provider $(PROVIDER) $(if $(FORCE_OUTAGE),--force-outage) \
+	  --out ../eval/results/$(SPLIT).json
+	@$(MAKE) --no-print-directory report
+
+report: ## eval/report.md from the latest synthetic (all, else heldout) and real runs in eval/results/
+	@export LLM_PRICE_TABLE="$$(grep -sE '^LLM_PRICE_TABLE=' .env | cut -d= -f2-)"; $(EVAL_RUN) eval.report \
+	  $(foreach f,$(or $(wildcard eval/results/all.json),$(wildcard eval/results/heldout.json)) \
+	    $(wildcard eval/results/real.json),--results ../$(f)) $(if $(NOTE),--note "$(NOTE)")
 
 lint: ## ruff (incl. security rules) + format check
 	cd backend && $(UV) run --frozen ruff check . && $(UV) run --frozen ruff format --check .

@@ -6,6 +6,8 @@
 # local data and logs
 logs/
 eval/dataset/real/
+eval/dataset/real-public/combined/
+output/
 eval/dataset/synthetic/
 eval/results/
 
@@ -14,6 +16,7 @@ eval/results/
 __pycache__/
 *.py[cod]
 .mypy_cache/
+.impeccable/
 .ruff_cache/
 .pytest_cache/
 .hypothesis/

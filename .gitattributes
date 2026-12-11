@@ -1,0 +1,19 @@
+# Keep LF line endings on every platform: shell scripts, the Makefile and files copied into
+# Linux containers break with CRLF (a Windows checkout would otherwise convert them).
+* text=auto eol=lf
+
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.tif binary
+*.tiff binary
+*.xlsx binary
+*.xls binary
+*.mp4 binary
+*.webm binary
+*.ico binary
+*.woff2 binary
+
+# Test inputs stay byte-exact (ledger_cp1252.csv is a Windows-1252, CRLF export on purpose).
+backend/tests/fixtures/** -text
