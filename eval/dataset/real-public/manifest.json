@@ -1,0 +1,824 @@
+{
+  "seed": 0,
+  "count": 10,
+  "heldout_templates": [],
+  "files": [
+    {
+      "file": "pdfs/invoice-01.pdf",
+      "kind": "pdf",
+      "split": "real",
+      "variant": "photo",
+      "template": "zenodo-7213544",
+      "locale": "pt_PT",
+      "batch": 0,
+      "invoices": [
+        {
+          "invoice_number": "FS A/42402",
+          "invoice_date": "2020-11-04",
+          "supplier_name": "Maria da Glória Cab.",
+          "customer_name": null,
+          "subtotal": "9.92",
+          "tax": "2.28",
+          "total": "12.20",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "BRUSHING MEDIO",
+              "quantity": "1",
+              "unit_price": "10.00",
+              "amount": "10.00"
+            },
+            {
+              "description": "LAVAGEM",
+              "quantity": "1",
+              "unit_price": "2.20",
+              "amount": "2.20"
+            }
+          ],
+          "page_start": 1,
+          "page_end": 1,
+          "aliases": {
+            "supplier_name": [
+              "Maria da Glória Cabeleireiros Lda."
+            ]
+          }
+        }
+      ],
+      "expected_issues": [],
+      "expect_error_code": null
+    },
+    {
+      "file": "pdfs/invoice-02.pdf",
+      "kind": "pdf",
+      "split": "real",
+      "variant": "photo",
+      "template": "zenodo-7213544",
+      "locale": "pt_PT",
+      "batch": 0,
+      "invoices": [
+        {
+          "invoice_number": "A/124",
+          "invoice_date": "2021-01-07",
+          "supplier_name": "100% Açores",
+          "customer_name": "Consumidor final",
+          "subtotal": "8.11",
+          "tax": "1.87",
+          "total": "9.98",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "Biscoitos Canela - Megasil 500g",
+              "quantity": "2.000",
+              "unit_price": "4.99",
+              "amount": "9.98"
+            }
+          ],
+          "page_start": 1,
+          "page_end": 1,
+          "aliases": {
+            "supplier_name": [
+              "Ana & Fernando Freixo, Lda"
+            ],
+            "invoice_number": [
+              "1 A/124"
+            ],
+            "customer_name": [
+              null
+            ]
+          }
+        }
+      ],
+      "expected_issues": [],
+      "expect_error_code": null
+    },
+    {
+      "file": "pdfs/invoice-03.pdf",
+      "kind": "pdf",
+      "split": "real",
+      "variant": "photo",
+      "template": "zenodo-7213544",
+      "locale": "pt_PT",
+      "batch": 0,
+      "invoices": [
+        {
+          "invoice_number": "FS 102/00049191",
+          "invoice_date": "2020-12-30",
+          "supplier_name": "Hiper China",
+          "customer_name": "Consumidor Final",
+          "subtotal": "4.07",
+          "tax": "0.93",
+          "total": "5.00",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "Art Festa",
+              "quantity": "4",
+              "unit_price": "1.25",
+              "amount": "5.00"
+            }
+          ],
+          "page_start": 1,
+          "page_end": 1,
+          "aliases": {
+            "supplier_name": [
+              "Saltiglobo Lda"
+            ],
+            "customer_name": [
+              null
+            ]
+          }
+        }
+      ],
+      "expected_issues": [],
+      "expect_error_code": null
+    },
+    {
+      "file": "pdfs/invoice-04.pdf",
+      "kind": "pdf",
+      "split": "real",
+      "variant": "photo",
+      "template": "zenodo-7213544",
+      "locale": "pt_PT",
+      "batch": 0,
+      "invoices": [
+        {
+          "invoice_number": "92 A/2019329679",
+          "invoice_date": "2020-11-20",
+          "supplier_name": "Moinho Velho Padaria",
+          "customer_name": null,
+          "subtotal": "5.20",
+          "tax": "0.94",
+          "total": "6.14",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "Sopa de Carne /Peixe",
+              "quantity": "1",
+              "unit_price": "2.900",
+              "amount": "2.900"
+            },
+            {
+              "description": "Miniaturas 18/KG.",
+              "quantity": "0.180",
+              "unit_price": "18.000",
+              "amount": "3.240"
+            }
+          ],
+          "page_start": 1,
+          "page_end": 1,
+          "aliases": {
+            "supplier_name": [
+              "Moinho Velho"
+            ]
+          }
+        }
+      ],
+      "expected_issues": [],
+      "expect_error_code": null
+    },
+    {
+      "file": "pdfs/invoice-05.pdf",
+      "kind": "pdf",
+      "split": "real",
+      "variant": "photo",
+      "template": "zenodo-7213544",
+      "locale": "pt_PT",
+      "batch": 0,
+      "invoices": [
+        {
+          "invoice_number": "FS 10/14767",
+          "invoice_date": "2020-11-18",
+          "supplier_name": "José A Gomes Filh Ld",
+          "customer_name": "Consumidor final",
+          "subtotal": "8.41",
+          "tax": "0.50",
+          "total": "8.91",
+          "currency": null,
+          "line_items": [
+            {
+              "description": "9789892345- Mozart",
+              "quantity": "1.00",
+              "unit_price": "9.90",
+              "amount": "8.91"
+            }
+          ],
+          "page_start": 1,
+          "page_end": 1,
+          "aliases": {
+            "customer_name": [
+              null
+            ]
+          }
+        }
+      ],
+      "expected_issues": [],
+      "expect_error_code": null
+    },
+    {
+      "file": "pdfs/invoice-06.pdf",
+      "kind": "pdf",
+      "split": "real",
+      "variant": "photo",
+      "template": "zenodo-7213544",
+      "locale": "pt_PT",
+      "batch": 0,
+      "invoices": [
+        {
+          "invoice_number": "FTS/75363",
+          "invoice_date": "2021-02-14",
+          "supplier_name": "Restaurante Manuel Julio",
+          "customer_name": "Consumidor Final",
+          "subtotal": "40.71",
+          "tax": "5.29",
+          "total": "46.00",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "BROA UNIDADE",
+              "quantity": "1",
+              "unit_price": null,
+              "amount": "1.00"
+            },
+            {
+              "description": "LAMPREIA INTEIRA 1/2",
+              "quantity": "1",
+              "unit_price": null,
+              "amount": "40.00"
+            },
+            {
+              "description": "LEITE CREME",
+              "quantity": "2",
+              "unit_price": null,
+              "amount": "5.00"
+            }
+          ],
+          "page_start": 1,
+          "page_end": 1,
+          "aliases": {
+            "supplier_name": [
+              "Restaurante Manuel Julio, Lda"
+            ],
+            "customer_name": [
+              null
+            ]
+          }
+        }
+      ],
+      "expected_issues": [],
+      "expect_error_code": null
+    },
+    {
+      "file": "pdfs/invoice-07.pdf",
+      "kind": "pdf",
+      "split": "real",
+      "variant": "photo",
+      "template": "zenodo-7213544",
+      "locale": "pt_PT",
+      "batch": 0,
+      "invoices": [
+        {
+          "invoice_number": "FR F600 20/550",
+          "invoice_date": "2020-11-24",
+          "supplier_name": "Decor Home Styling",
+          "customer_name": null,
+          "subtotal": "22.77",
+          "tax": "5.23",
+          "total": "28.00",
+          "currency": null,
+          "line_items": [
+            {
+              "description": "ALMOFADA 50X30 COM VIVO E ENCHIMENTO",
+              "quantity": "1.000",
+              "unit_price": "15.950",
+              "amount": "15.95"
+            },
+            {
+              "description": "TECIDO VARADERO",
+              "quantity": "1.000",
+              "unit_price": "12.050",
+              "amount": "12.05"
+            }
+          ],
+          "page_start": 1,
+          "page_end": 1,
+          "aliases": {
+            "supplier_name": [
+              "Monteiro & Abreu, Lda"
+            ]
+          }
+        }
+      ],
+      "expected_issues": [],
+      "expect_error_code": null
+    },
+    {
+      "file": "pdfs/invoice-08.pdf",
+      "kind": "pdf",
+      "split": "real",
+      "variant": "photo",
+      "template": "zenodo-7213544",
+      "locale": "pt_PT",
+      "batch": 0,
+      "invoices": [
+        {
+          "invoice_number": "FT TP40/20009879",
+          "invoice_date": "2020-11-17",
+          "supplier_name": "Bimba y Lola",
+          "customer_name": "Cruz",
+          "subtotal": "103.25",
+          "tax": "23.75",
+          "total": "127.00",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "JERSEY DE PUNTO",
+              "quantity": "1",
+              "unit_price": "52.00",
+              "amount": "52.00"
+            },
+            {
+              "description": "JERSEY DE PUNTO",
+              "quantity": "1",
+              "unit_price": "75.00",
+              "amount": "75.00"
+            }
+          ],
+          "page_start": 1,
+          "page_end": 1,
+          "aliases": {}
+        }
+      ],
+      "expected_issues": [],
+      "expect_error_code": null
+    },
+    {
+      "file": "pdfs/invoice-09.pdf",
+      "kind": "pdf",
+      "split": "real",
+      "variant": "photo",
+      "template": "zenodo-7213544",
+      "locale": "pt_PT",
+      "batch": 0,
+      "invoices": [
+        {
+          "invoice_number": "27512856",
+          "invoice_date": "2020-11-17",
+          "supplier_name": "Nespresso",
+          "customer_name": "De Assunção Cruz Maria",
+          "subtotal": "69.76",
+          "tax": "16.04",
+          "total": "85.80",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "Ispirazione Ristretto",
+              "quantity": "40",
+              "unit_price": "0.390",
+              "amount": "15.60"
+            },
+            {
+              "description": "Ispirazione Roma",
+              "quantity": "80",
+              "unit_price": "0.390",
+              "amount": "31.20"
+            },
+            {
+              "description": "Ispirazione Palermo",
+              "quantity": "80",
+              "unit_price": "0.390",
+              "amount": "31.20"
+            },
+            {
+              "description": "Oferta NEW Seleção Café",
+              "quantity": "1",
+              "unit_price": "0.000",
+              "amount": "0.00"
+            },
+            {
+              "description": "PURE collection Espress",
+              "quantity": "1",
+              "unit_price": "19.900",
+              "amount": "19.90"
+            },
+            {
+              "description": "Embalagem de reciclagem",
+              "quantity": "1",
+              "unit_price": "0.000",
+              "amount": "0.00"
+            },
+            {
+              "description": "Chocolate de Leite",
+              "quantity": "1",
+              "unit_price": "7.900",
+              "amount": "7.90"
+            },
+            {
+              "description": "Oferta Nespresso & More",
+              "quantity": "1",
+              "unit_price": "20.000",
+              "amount": "-20.00"
+            }
+          ],
+          "page_start": 1,
+          "page_end": 1,
+          "aliases": {
+            "supplier_name": [
+              "Nestlé Portugal Unip."
+            ]
+          }
+        }
+      ],
+      "expected_issues": [],
+      "expect_error_code": null
+    },
+    {
+      "file": "pdfs/invoice-10.pdf",
+      "kind": "pdf",
+      "split": "real",
+      "variant": "photo",
+      "template": "zenodo-7213544",
+      "locale": "pt_PT",
+      "batch": 0,
+      "invoices": [
+        {
+          "invoice_number": "48/03/2020/12333",
+          "invoice_date": "2020-11-17",
+          "supplier_name": "Livraria Bertrand",
+          "customer_name": "Maria Assunção Cruz",
+          "subtotal": "11.23",
+          "tax": "0.67",
+          "total": "11.90",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "O Monstro das C",
+              "quantity": "1",
+              "unit_price": "11.90",
+              "amount": "11.90"
+            }
+          ],
+          "page_start": 1,
+          "page_end": 1,
+          "aliases": {
+            "supplier_name": [
+              "Livraria Bertrand - S. Com Liv-SA"
+            ]
+          }
+        }
+      ],
+      "expected_issues": [],
+      "expect_error_code": null
+    },
+    {
+      "file": "combined/ten-real-invoices.pdf",
+      "kind": "pdf",
+      "split": "real",
+      "variant": "multi",
+      "template": "zenodo-7213544",
+      "locale": "pt_PT",
+      "batch": 1,
+      "invoices": [
+        {
+          "invoice_number": "FS A/42402",
+          "invoice_date": "2020-11-04",
+          "supplier_name": "Maria da Glória Cab.",
+          "customer_name": null,
+          "subtotal": "9.92",
+          "tax": "2.28",
+          "total": "12.20",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "BRUSHING MEDIO",
+              "quantity": "1",
+              "unit_price": "10.00",
+              "amount": "10.00"
+            },
+            {
+              "description": "LAVAGEM",
+              "quantity": "1",
+              "unit_price": "2.20",
+              "amount": "2.20"
+            }
+          ],
+          "page_start": 1,
+          "page_end": 1,
+          "aliases": {
+            "supplier_name": [
+              "Maria da Glória Cabeleireiros Lda."
+            ]
+          }
+        },
+        {
+          "invoice_number": "A/124",
+          "invoice_date": "2021-01-07",
+          "supplier_name": "100% Açores",
+          "customer_name": "Consumidor final",
+          "subtotal": "8.11",
+          "tax": "1.87",
+          "total": "9.98",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "Biscoitos Canela - Megasil 500g",
+              "quantity": "2.000",
+              "unit_price": "4.99",
+              "amount": "9.98"
+            }
+          ],
+          "page_start": 2,
+          "page_end": 2,
+          "aliases": {
+            "supplier_name": [
+              "Ana & Fernando Freixo, Lda"
+            ],
+            "invoice_number": [
+              "1 A/124"
+            ],
+            "customer_name": [
+              null
+            ]
+          }
+        },
+        {
+          "invoice_number": "FS 102/00049191",
+          "invoice_date": "2020-12-30",
+          "supplier_name": "Hiper China",
+          "customer_name": "Consumidor Final",
+          "subtotal": "4.07",
+          "tax": "0.93",
+          "total": "5.00",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "Art Festa",
+              "quantity": "4",
+              "unit_price": "1.25",
+              "amount": "5.00"
+            }
+          ],
+          "page_start": 3,
+          "page_end": 3,
+          "aliases": {
+            "supplier_name": [
+              "Saltiglobo Lda"
+            ],
+            "customer_name": [
+              null
+            ]
+          }
+        },
+        {
+          "invoice_number": "92 A/2019329679",
+          "invoice_date": "2020-11-20",
+          "supplier_name": "Moinho Velho Padaria",
+          "customer_name": null,
+          "subtotal": "5.20",
+          "tax": "0.94",
+          "total": "6.14",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "Sopa de Carne /Peixe",
+              "quantity": "1",
+              "unit_price": "2.900",
+              "amount": "2.900"
+            },
+            {
+              "description": "Miniaturas 18/KG.",
+              "quantity": "0.180",
+              "unit_price": "18.000",
+              "amount": "3.240"
+            }
+          ],
+          "page_start": 4,
+          "page_end": 4,
+          "aliases": {
+            "supplier_name": [
+              "Moinho Velho"
+            ]
+          }
+        },
+        {
+          "invoice_number": "FS 10/14767",
+          "invoice_date": "2020-11-18",
+          "supplier_name": "José A Gomes Filh Ld",
+          "customer_name": "Consumidor final",
+          "subtotal": "8.41",
+          "tax": "0.50",
+          "total": "8.91",
+          "currency": null,
+          "line_items": [
+            {
+              "description": "9789892345- Mozart",
+              "quantity": "1.00",
+              "unit_price": "9.90",
+              "amount": "8.91"
+            }
+          ],
+          "page_start": 5,
+          "page_end": 5,
+          "aliases": {
+            "customer_name": [
+              null
+            ]
+          }
+        },
+        {
+          "invoice_number": "FTS/75363",
+          "invoice_date": "2021-02-14",
+          "supplier_name": "Restaurante Manuel Julio",
+          "customer_name": "Consumidor Final",
+          "subtotal": "40.71",
+          "tax": "5.29",
+          "total": "46.00",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "BROA UNIDADE",
+              "quantity": "1",
+              "unit_price": null,
+              "amount": "1.00"
+            },
+            {
+              "description": "LAMPREIA INTEIRA 1/2",
+              "quantity": "1",
+              "unit_price": null,
+              "amount": "40.00"
+            },
+            {
+              "description": "LEITE CREME",
+              "quantity": "2",
+              "unit_price": null,
+              "amount": "5.00"
+            }
+          ],
+          "page_start": 6,
+          "page_end": 6,
+          "aliases": {
+            "supplier_name": [
+              "Restaurante Manuel Julio, Lda"
+            ],
+            "customer_name": [
+              null
+            ]
+          }
+        },
+        {
+          "invoice_number": "FR F600 20/550",
+          "invoice_date": "2020-11-24",
+          "supplier_name": "Decor Home Styling",
+          "customer_name": null,
+          "subtotal": "22.77",
+          "tax": "5.23",
+          "total": "28.00",
+          "currency": null,
+          "line_items": [
+            {
+              "description": "ALMOFADA 50X30 COM VIVO E ENCHIMENTO",
+              "quantity": "1.000",
+              "unit_price": "15.950",
+              "amount": "15.95"
+            },
+            {
+              "description": "TECIDO VARADERO",
+              "quantity": "1.000",
+              "unit_price": "12.050",
+              "amount": "12.05"
+            }
+          ],
+          "page_start": 7,
+          "page_end": 7,
+          "aliases": {
+            "supplier_name": [
+              "Monteiro & Abreu, Lda"
+            ]
+          }
+        },
+        {
+          "invoice_number": "FT TP40/20009879",
+          "invoice_date": "2020-11-17",
+          "supplier_name": "Bimba y Lola",
+          "customer_name": "Cruz",
+          "subtotal": "103.25",
+          "tax": "23.75",
+          "total": "127.00",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "JERSEY DE PUNTO",
+              "quantity": "1",
+              "unit_price": "52.00",
+              "amount": "52.00"
+            },
+            {
+              "description": "JERSEY DE PUNTO",
+              "quantity": "1",
+              "unit_price": "75.00",
+              "amount": "75.00"
+            }
+          ],
+          "page_start": 8,
+          "page_end": 8,
+          "aliases": {}
+        },
+        {
+          "invoice_number": "27512856",
+          "invoice_date": "2020-11-17",
+          "supplier_name": "Nespresso",
+          "customer_name": "De Assunção Cruz Maria",
+          "subtotal": "69.76",
+          "tax": "16.04",
+          "total": "85.80",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "Ispirazione Ristretto",
+              "quantity": "40",
+              "unit_price": "0.390",
+              "amount": "15.60"
+            },
+            {
+              "description": "Ispirazione Roma",
+              "quantity": "80",
+              "unit_price": "0.390",
+              "amount": "31.20"
+            },
+            {
+              "description": "Ispirazione Palermo",
+              "quantity": "80",
+              "unit_price": "0.390",
+              "amount": "31.20"
+            },
+            {
+              "description": "Oferta NEW Seleção Café",
+              "quantity": "1",
+              "unit_price": "0.000",
+              "amount": "0.00"
+            },
+            {
+              "description": "PURE collection Espress",
+              "quantity": "1",
+              "unit_price": "19.900",
+              "amount": "19.90"
+            },
+            {
+              "description": "Embalagem de reciclagem",
+              "quantity": "1",
+              "unit_price": "0.000",
+              "amount": "0.00"
+            },
+            {
+              "description": "Chocolate de Leite",
+              "quantity": "1",
+              "unit_price": "7.900",
+              "amount": "7.90"
+            },
+            {
+              "description": "Oferta Nespresso & More",
+              "quantity": "1",
+              "unit_price": "20.000",
+              "amount": "-20.00"
+            }
+          ],
+          "page_start": 9,
+          "page_end": 9,
+          "aliases": {
+            "supplier_name": [
+              "Nestlé Portugal Unip."
+            ]
+          }
+        },
+        {
+          "invoice_number": "48/03/2020/12333",
+          "invoice_date": "2020-11-17",
+          "supplier_name": "Livraria Bertrand",
+          "customer_name": "Maria Assunção Cruz",
+          "subtotal": "11.23",
+          "tax": "0.67",
+          "total": "11.90",
+          "currency": "EUR",
+          "line_items": [
+            {
+              "description": "O Monstro das C",
+              "quantity": "1",
+              "unit_price": "11.90",
+              "amount": "11.90"
+            }
+          ],
+          "page_start": 10,
+          "page_end": 10,
+          "aliases": {
+            "supplier_name": [
+              "Livraria Bertrand - S. Com Liv-SA"
+            ]
+          }
+        }
+      ],
+      "expected_issues": [
+        "DUPLICATE_INVOICE"
+      ],
+      "expect_error_code": null
+    }
+  ]
+}
