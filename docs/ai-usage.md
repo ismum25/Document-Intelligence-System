@@ -27,7 +27,7 @@ the eval in `eval/report.md` used a free-tier Gemini key on exactly those.
 
 ## Building it
 
-The project was built with Claude Code (Anthropic's coding agent), working from two documents
+The project was built with an AI coding agent, working from two documents
 written first by the developer: `plan.md` (design and reasons) and `script.md` (file by file
 specification; both kept outside this repository), with `docs/reviews/WORKFLOW.md` defining a
 writer / reviewer / tester loop.
