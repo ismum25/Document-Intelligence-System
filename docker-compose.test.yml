@@ -29,7 +29,7 @@ services:
       retries: 30
 
   redis:
-    image: redis:8-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
+    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     command: ["sh", "-c", "printf '%s\\n' 'user default off' 'user docintel on >test-redis-pw ~* &* +@all -@admin -@dangerous +flushdb +keys' 'save \"\"' 'appendonly no' > /tmp/redis.conf && exec redis-server /tmp/redis.conf"]
     tmpfs: [/data, /tmp]
     mem_limit: 96m
