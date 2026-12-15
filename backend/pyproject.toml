@@ -42,7 +42,7 @@ dependencies = [
     "openai>=1.100,<3",
     "fastembed>=0.7,<1",
     # other
-    "structlog>=25.4,<26",
+    "structlog>=25.4,<27",
     "typer>=0.16,<1",
 ]
 
