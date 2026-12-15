@@ -39,7 +39,7 @@ dependencies = [
     "rapidfuzz>=3.13,<4",
     # LLM and search
     "google-genai>=1.30,<3",
-    "openai>=1.100,<3",
+    "openai>=1.100,<4",
     "fastembed>=0.7,<1",
     # other
     "structlog>=25.4,<26",
